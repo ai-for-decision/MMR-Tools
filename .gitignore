@@ -1,0 +1,7 @@
+# Private: recordings setup and monthly outputs
+MonthlyData/
+OBS/
+# Test outputs and the saved RupeeVest page (third-party content; re-create with tests/snapshot.js)
+tests/out/
+tests/fixtures/
+.DS_Store

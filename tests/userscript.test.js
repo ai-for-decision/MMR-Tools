@@ -1,0 +1,250 @@
+// End-to-end tests for toolkit/mmr-rupeevest-toolkit.user.js on a saved real RupeeVest page.
+// Run: node tests/userscript.test.js   (from the repository root; needs the NPS web Playwright install)
+// The fixture (a saved RupeeVest page) is not in the repository: make it with  node tests/snapshot.js 132174 tests/fixtures/icici_bank.html
+const { chromium } = require('/Users/japary/AI4DI/NPS/web/node_modules/playwright');
+const fs = require('fs');
+const path = require('path');
+
+const ROOT = path.resolve(__dirname, '..');
+const SCRIPT = fs.readFileSync(path.join(ROOT, 'toolkit/mmr-rupeevest-toolkit.user.js'), 'utf8');
+const FIXTURE = 'file://' + path.join(__dirname, 'fixtures/icici_bank.html');
+const OUT = path.join(__dirname, 'out');
+fs.mkdirSync(OUT, { recursive: true });
+
+let passed = 0, failed = 0;
+function check(name, cond, detail = '') {
+  if (cond) { passed++; console.log('  ✓ ' + name); }
+  else { failed++; console.log('  ✗ ' + name + (detail ? '  → ' + detail : '')); }
+}
+
+// Tampermonkey storage stand-in: lives outside the page, so it survives a new browser context
+// (= closing Brave and clearing site data), like real GM storage does.
+const gm = { store: {} };
+async function openPage(browser, { useGM = true, localStorageSeed = null, viewport = { width: 1500, height: 950 } } = {}) {
+  const ctx = await browser.newContext({ viewport, acceptDownloads: true });
+  const page = await ctx.newPage();
+  const errors = [];
+  page.on('pageerror', e => errors.push(e.message));
+  page.on('console', m => { if (m.type() === 'error') errors.push(m.text()); });
+  await page.exposeFunction('__gmSet', (k, v) => { gm.store[k] = v; });
+  await page.addInitScript(({ store, useGM, seed }) => {
+    if (seed) for (const [k, v] of Object.entries(seed)) localStorage.setItem(k, v);
+    if (!useGM) return;
+    const mem = Object.assign({}, store);
+    window.GM_getValue = (k, d) => (k in mem ? mem[k] : d);
+    window.GM_setValue = (k, v) => { mem[k] = v; window.__gmSet(k, v); };
+    window.GM_addValueChangeListener = () => 1;
+    window.GM_registerMenuCommand = () => 1;
+  }, { store: gm.store, useGM, seed: localStorageSeed });
+  await page.goto(FIXTURE);
+  await page.addScriptTag({ content: SCRIPT });
+  await page.waitForFunction(() => window.MMRToolkit && window.MMRToolkit.stats().scans > 0);
+  await page.waitForTimeout(400);
+  return { ctx, page, errors };
+}
+
+// Independent reference: fixed column positions of the real page (name, manager, AUM, %AUM, Oct, Sep, Aug, Jul).
+async function reference(page, passiveTerms) {
+  return page.evaluate(terms => {
+    const num = t => { t = (t || '').replace(/,/g, '').trim(); const m = t.match(/-?\d+(\.\d+)?/); return m ? Number(m[0]) : 0; };
+    const out = { inc20: 0, dec20: 0, new: 0, exit: 0, increase: 0, decrease: 0, hold: 0, passive: 0, rows: [] };
+    document.querySelectorAll('#stock_ret_data tbody tr').forEach(tr => {
+      const td = tr.children; if (td.length < 8) return;
+      const first = n => { const s = td[n].querySelector('span:not([data-mmr])'); return num(s ? s.textContent : td[n].textContent); };
+      const name = td[0].textContent.trim(), oct = first(4), sep = first(5);
+      const passive = terms.some(t => name.toLowerCase().includes(t));
+      const r = { name, oct, sep, passive };
+      out.rows.push(r);
+      if (passive) { out.passive++; return; }
+      if (oct > 0 && sep <= 0) { out.new++; r.st = 'new'; return; }
+      if (sep > 0 && oct <= 0) { out.exit++; out.dec20++; r.st = 'exit'; return; }
+      if (oct <= 0 && sep <= 0) { r.st = 'none'; return; }
+      if (sep < oct * 0.01) { out.new++; r.st = 'new'; r.negligible = true; return; }          // NEW from negligible
+      if (oct < sep * 0.01) { out.exit++; out.dec20++; r.st = 'exit'; r.negligible = true; return; } // EXIT to negligible
+      const pct = (oct - sep) / sep * 100; r.pct = pct;
+      if (pct > 20) out.inc20++;
+      if (pct < -20) out.dec20++;
+      if (pct >= 5) { out.increase++; r.st = 'increase'; } else if (pct <= -5) { out.decrease++; r.st = 'decrease'; } else { out.hold++; r.st = 'hold'; }
+    });
+    return out;
+  }, passiveTerms);
+}
+
+(async () => {
+  const browser = await chromium.launch();
+  const PASSIVE = ['index', 'etf', 'exchange traded', 'fof', 'fund of fund', 'arbitrage'];
+
+  console.log('1. First run on the real ICICI Bank page (starter rules)');
+  let { ctx, page, errors } = await openPage(browser);
+  const stats = await page.evaluate(() => window.MMRToolkit.stats());
+  const set = await page.evaluate(() => window.MMRToolkit.settings());
+  const ref = await reference(page, PASSIVE);
+  check('loads without page errors', errors.length === 0, errors.join(' | '));
+  check('starter set = 4 rules, latest vs month before', set.rules.length === 4 && set.rules.every(r => r.target === '@latest' && r.base === '@prev'));
+  check(`reads all ${ref.rows.length} fund rows`, ref.rows.length > 500);
+  const byName = Object.fromEntries(set.rules.map(r => [r.name, stats.rules[r.id]]));
+  check(`"Bought >20%" = ${ref.inc20}`, byName['Bought >20%'] === ref.inc20, `got ${byName['Bought >20%']}`);
+  check(`"Sold >20%" = ${ref.dec20} (exits count as sold)`, byName['Sold >20%'] === ref.dec20, `got ${byName['Sold >20%']}`);
+  check(`"New entries" = ${ref.new}`, byName['New entries'] === ref.new, `got ${byName['New entries']}`);
+  check(`"Exits" = ${ref.exit}`, byName['Exits'] === ref.exit, `got ${byName['Exits']}`);
+  check('scoreboard counts match (bought/sold/new/exit/passive)',
+    stats.counts.increase === ref.increase && stats.counts.decrease === ref.decrease && stats.counts.new === ref.new && stats.counts.exit === ref.exit && stats.counts.passive === ref.passive,
+    JSON.stringify({ got: stats.counts, want: { increase: ref.increase, decrease: ref.decrease, new: ref.new, exit: ref.exit, passive: ref.passive } }));
+  const expectedRows = ref.rows.filter(r => !r.passive && (r.st === 'new' || r.st === 'exit' || (r.pct !== undefined && Math.abs(r.pct) > 20))).length;
+  const dom = await page.evaluate(() => ({
+    rows: document.querySelectorAll('#stock_ret_data tr.mmr-row').length,
+    names: document.querySelectorAll('#stock_ret_data td.mmr-name').length,
+    badges: [...document.querySelectorAll('#stock_ret_data .mmr-badge')].map(b => b.textContent),
+    passiveHighlighted: [...document.querySelectorAll('#stock_ret_data tr.mmr-row td:first-child')].filter(td => /index|etf|exchange traded/i.test(td.textContent)).length,
+    scoreboard: document.getElementById('mmr-scoreboard')?.innerText || '',
+  }));
+  check(`${expectedRows} rows highlighted, each with a name marker`, dom.rows === expectedRows && dom.names === expectedRows, `rows ${dom.rows}, names ${dom.names}`);
+  check('no index fund / ETF highlighted (passive filter)', dom.passiveHighlighted === 0, String(dom.passiveHighlighted));
+  check('badges read NEW / EXIT / ▲ % / ▼ %', dom.badges.some(b => b === '✚ NEW') && dom.badges.some(b => b === '✖ EXIT') && dom.badges.some(b => /^▲ \d/.test(b)) && dom.badges.some(b => /^▼ \d/.test(b)), dom.badges.slice(0, 8).join(', '));
+  check('scoreboard shows stock, months and counts', /ICICI Bank/.test(dom.scoreboard) && /Oct-26 vs Sep-26/.test(dom.scoreboard) && dom.scoreboard.includes('BOUGHT'), dom.scoreboard.slice(0, 160));
+  check(`a full scan takes ${stats.lastScanMs.toFixed(1)} ms (< 150 ms)`, stats.lastScanMs < 150);
+  await page.screenshot({ path: path.join(OUT, 'toolkit-normal.png'), clip: { x: 0, y: 0, width: 1500, height: 950 } });
+
+  console.log('2. Hover popups');
+  const newRow = ref.rows.findIndex(r => r.st === 'new'), incRow = ref.rows.findIndex(r => r.st === 'increase' && r.pct > 20), exitRow = ref.rows.findIndex(r => r.st === 'exit');
+  async function hoverCell(rowIdx, col) {
+    const cell = page.locator('#stock_ret_data tbody tr').nth(rowIdx).locator('td').nth(col);
+    await cell.scrollIntoViewIfNeeded();
+    await page.mouse.move(0, 0);
+    await cell.hover();
+    await page.waitForTimeout(260);
+    return page.evaluate(() => { const p = document.getElementById('mmr-popup'); return p && p.style.display === 'block' ? p.innerText : ''; });
+  }
+  let pop = await hoverCell(newRow, 4);
+  check(`NEW holding popup (${ref.rows[newRow].name.slice(0, 30)}…) says NEW`, /NEW/.test(pop) && /Oct-26 vs Sep-26/.test(pop), pop.replace(/\n/g, ' | ').slice(0, 200));
+  pop = await hoverCell(incRow, 4);
+  const wantPct = '+' + ref.rows[incRow].pct.toFixed(1) + '%';
+  check(`increase popup shows ${wantPct} and BOUGHT`, pop.includes(wantPct) && /BOUGHT/.test(pop), pop.replace(/\n/g, ' | ').slice(0, 220));
+  check('popup shows holding value and % of AUM for the latest month', /Holding/.test(pop) && /% of AUM/.test(pop) && /₹/.test(pop));
+  check('popup includes a 4-month trend chart', await page.evaluate(() => document.querySelectorAll('#mmr-popup svg circle').length === 4));
+  pop = await hoverCell(exitRow, 4);
+  check('exit popup says EXITED', /EXIT/.test(pop), pop.replace(/\n/g, ' | ').slice(0, 200));
+  pop = await hoverCell(incRow, 5);
+  check('hovering an older month compares it with the month before it (Sep-26 vs Aug-26)', /Sep-26 vs Aug-26/.test(pop));
+  const sumCell = page.locator('#stock_summary tbody tr td').nth(2);
+  await page.mouse.move(0, 0); await sumCell.scrollIntoViewIfNeeded(); await sumCell.hover(); await page.waitForTimeout(260);
+  pop = await page.evaluate(() => document.getElementById('mmr-popup').innerText);
+  check('summary-table popup: all mutual funds total', /All mutual funds/.test(pop) && /Oct-26 vs Sep-26/.test(pop), pop.slice(0, 120));
+  await page.locator('#stock_ret_data tbody tr').nth(incRow).locator('td').nth(4).click();
+  await page.mouse.move(5, 5); await page.waitForTimeout(300);
+  check('click pins the popup (stays after the mouse leaves)', await page.evaluate(() => document.getElementById('mmr-popup').style.display === 'block' && document.getElementById('mmr-popup').classList.contains('pinned')));
+  await page.keyboard.press('Escape');
+  check('Esc closes a pinned popup', await page.evaluate(() => document.getElementById('mmr-popup').style.display === 'none'));
+
+  console.log('3. Adding rules and keeping them');
+  await page.click('#mmr-toggle');
+  await page.click('#mmr-panel [data-act=preset][data-i="4"]'); // Big move >50%
+  await page.waitForTimeout(300);
+  let s2 = await page.evaluate(() => window.MMRToolkit.settings());
+  check('one click adds "Big move >50%"', s2.rules.length === 5 && s2.rules[4].op === 'either' && s2.rules[4].threshold === 50);
+  const ruleCard = page.locator('#mmr-panel .mmr-rule').nth(4);
+  await ruleCard.locator('[data-act=edit]').click();
+  await ruleCard.locator('select[data-f=nameMode]').selectOption('include');
+  await page.locator('#mmr-panel .mmr-rule').nth(4).locator('input[data-f=nameTerms]').fill('quant, dsp');
+  await page.locator('#mmr-panel .mmr-rule').nth(4).locator('input[data-f=nameTerms]').press('Tab');
+  await page.waitForTimeout(300);
+  s2 = await page.evaluate(() => window.MMRToolkit.settings());
+  check('editing a rule (fund-name filter) is saved', s2.rules[4].nameMode === 'include' && s2.rules[4].nameTerms === 'quant, dsp');
+  const gmSaved = gm.store.mmr_rv_toolkit_v2 && JSON.parse(gm.store.mmr_rv_toolkit_v2);
+  check('saved to Tampermonkey storage', gmSaved && gmSaved.rules.length === 5);
+  const dl = page.waitForEvent('download');
+  await page.click('#mmr-panel [data-act=export]');
+  const exportFile = path.join(OUT, 'rules-export.json');
+  await (await dl).saveAs(exportFile);
+  const exported = JSON.parse(fs.readFileSync(exportFile, 'utf8'));
+  check('Export rules downloads all 5 rules', exported.rules.length === 5 && exported.app === 'mmr-rupeevest-toolkit');
+  const dlm = page.waitForEvent('download');
+  await page.click('#mmr-panel [data-act=moves-json]');
+  const movesFile = path.join(OUT, 'moves.json');
+  await (await dlm).saveAs(movesFile);
+  const moves = JSON.parse(fs.readFileSync(movesFile, 'utf8'));
+  check('moves JSON: stock, months, counts match', moves.stock.includes('ICICI') && moves.target === 'Oct-26' && moves.base === 'Sep-26' && moves.counts.new === ref.new && moves.counts.exit === ref.exit);
+  check('moves JSON: one row per bought/sold/new/exit, biggest first', moves.moves.length === ref.increase + ref.decrease + ref.new + ref.exit && Math.abs(moves.moves[0].change) >= Math.abs(moves.moves[moves.moves.length - 1].change));
+  const ok = errors.length === 0;
+  await ctx.close();
+
+  ({ ctx, page, errors } = await openPage(browser)); // new context: empty localStorage, same Tampermonkey storage
+  s2 = await page.evaluate(() => window.MMRToolkit.settings());
+  check('rules survive a new browser session with site data cleared', s2.rules.length === 5 && s2.rules[4].nameTerms === 'quant, dsp');
+  check('no page errors during editing', ok);
+  await ctx.close();
+
+  console.log('4. Migration from the v1 highlighter');
+  gm.store = {};
+  const legacy = [{ id: 'old1', name: 'Shares reduced >20%', targetMonth: 'May-26', baseMonth: 'Apr-26', op: 'decrease', threshold: 20, color: '#ff626f', nameMode: 'exclude', nameTerms: 'Index, ETF', enabled: true },
+                  { id: 'old2', name: 'Big adds', targetMonth: 'Oct-26', baseMonth: 'Aug-26', op: 'increase', threshold: 30, color: '#123456', nameMode: 'all', nameTerms: '', enabled: true }];
+  ({ ctx, page, errors } = await openPage(browser, { localStorageSeed: { rv_mmr_stock_holdings_rules_v1: JSON.stringify(legacy) } }));
+  let mig = await page.evaluate(() => window.MMRToolkit.settings());
+  check('v1 rules migrated with their months, filters and custom colour', mig.rules.length === 2 && mig.rules[0].target === 'May-26' && mig.rules[0].nameTerms === 'Index, ETF' && mig.rules[1].color === '#123456' && mig.rules[1].base === 'Aug-26');
+  check('passive filter off after migration (same results as v1)', mig.prefs.passive.enabled === false && mig.prefs.fixedColors === false);
+  await page.click('#mmr-toggle');
+  const warnTxt = await page.locator('#mmr-panel .mmr-warn').first().innerText().catch(() => '');
+  check('a rule whose month is not on the page says so', /not on this page/.test(warnTxt), warnTxt);
+  await page.click('#mmr-panel .mmr-warn [data-act=relative]');
+  await page.waitForTimeout(250);
+  mig = await page.evaluate(() => window.MMRToolkit.settings());
+  check('one click switches it to latest vs month before', mig.rules[0].target === '@latest' && mig.rules[0].base === '@prev');
+  const fc = page.waitForEvent('filechooser');
+  page.click('#mmr-panel [data-act=import]');
+  page.once('dialog', d => d.accept()); // OK = replace
+  await (await fc).setFiles(exportFile);
+  await page.waitForTimeout(500);
+  mig = await page.evaluate(() => window.MMRToolkit.settings());
+  check('Import rules (replace) restores the exported set', mig.rules.length === 5 && mig.rules[4].nameTerms === 'quant, dsp');
+  check('no page errors during migration/import', errors.length === 0, errors.join(' | '));
+  await ctx.close();
+
+  console.log('5. Table changes, presenter and focus modes');
+  ({ ctx, page, errors } = await openPage(browser));
+  const before = await page.evaluate(() => document.querySelectorAll('#stock_ret_data tr.mmr-row').length);
+  await page.evaluate(() => { const tb = document.querySelector('#stock_ret_data tbody'); [...tb.children].reverse().forEach(r => tb.appendChild(r)); });
+  await page.waitForTimeout(500);
+  const after = await page.evaluate(() => ({ n: document.querySelectorAll('#stock_ret_data tr.mmr-row').length, badges: document.querySelectorAll('#stock_ret_data .mmr-badge').length }));
+  check('re-sorting the table (like clicking a header) re-applies the same highlights once', after.n === before && after.badges <= before);
+  await page.waitForTimeout(2200); // let the script's startup scans (0.25 s, 0.9 s, 2 s) finish
+  const scansA = (await page.evaluate(() => window.MMRToolkit.stats())).scans;
+  await page.waitForTimeout(2000);
+  const scansB = (await page.evaluate(() => window.MMRToolkit.stats())).scans;
+  check('no rescan loop while idle', scansB === scansA, `${scansA} → ${scansB}`);
+  await page.evaluate(() => { const tb = document.querySelector('#stock_ret_data tbody'); [...tb.children].slice(50).forEach(r => r.remove()); });
+  await page.waitForTimeout(500);
+  const afterSearch = await page.evaluate(() => window.MMRToolkit.stats());
+  check('filtering rows (site search box) updates the counts', afterSearch.highlighted <= before && afterSearch.highlighted > 0);
+  await ctx.close();
+  ({ ctx, page, errors } = await openPage(browser));
+  await page.keyboard.press('Alt+Shift+KeyP');
+  await page.waitForTimeout(300);
+  check('Alt+Shift+P turns presenter mode on', await page.evaluate(() => document.documentElement.classList.contains('mmr-presenter')));
+  const target = page.locator('#stock_ret_data tbody tr').nth(incRow).locator('td').nth(4);
+  await target.scrollIntoViewIfNeeded();
+  await page.evaluate(() => { const sb = document.getElementById('mmr-scoreboard'); window.scrollTo(0, sb.getBoundingClientRect().top + scrollY - 20); });
+  await page.locator('#stock_ret_data tbody tr').nth(2).locator('td').nth(4).hover();
+  await page.waitForTimeout(300);
+  await page.screenshot({ path: path.join(OUT, 'toolkit-presenter.png') });
+  check('presenter popup uses bigger text', await page.evaluate(() => parseFloat(getComputedStyle(document.getElementById('mmr-popup')).fontSize) >= 15));
+  await page.keyboard.press('Alt+Shift+KeyF');
+  await page.waitForTimeout(300);
+  const focus = await page.evaluate(() => ({ hidden: document.querySelectorAll('#stock_ret_data tr.mmr-hide').length, shown: document.querySelectorAll('#stock_ret_data tbody tr:not(.mmr-hide)').length, hl: window.MMRToolkit.stats().highlighted }));
+  check('Alt+Shift+F shows only highlighted rows', focus.shown === focus.hl && focus.hidden > 0, JSON.stringify(focus));
+  await page.keyboard.press('Alt+Shift+KeyF'); await page.keyboard.press('Alt+Shift+KeyP');
+  check('no page errors in presenter/focus', errors.length === 0, errors.join(' | '));
+  await ctx.close();
+
+  console.log('6. Without Tampermonkey storage (fallback)');
+  gm.store = {};
+  ({ ctx, page, errors } = await openPage(browser, { useGM: false }));
+  await page.click('#mmr-toggle');
+  const note = await page.locator('#mmr-panel .mmr-note').last().innerText();
+  check('falls back to site storage and tells the operator to export a backup', /Export a backup/.test(note), note);
+  check('still highlights', (await page.evaluate(() => window.MMRToolkit.stats())).highlighted > 0 && errors.length === 0);
+  await ctx.close();
+
+  await browser.close();
+  console.log(`\n${passed} passed, ${failed} failed`);
+  process.exit(failed ? 1 : 0);
+})().catch(e => { console.error(e); process.exit(1); });

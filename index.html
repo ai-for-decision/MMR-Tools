@@ -1,0 +1,55 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>MMR monthly tools</title>
+<meta name="description" content="Tools for the MMR (Mutual Fund & Market Review) monthly video: cover, YouTube thumbnail, Instagram post and RupeeVest highlights.">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='14' fill='%23070b0a'/%3E%3Ctext x='32' y='43' font-family='Arial' font-weight='700' font-size='30' text-anchor='middle' fill='%23edf2ec'%3EM%3Ctspan fill='%23b5e000'%3ER%3C/tspan%3E%3C/text%3E%3C/svg%3E">
+<link rel="stylesheet" href="assets/site.css">
+</head><body>
+<div class="wrap">
+<header class="site"><a class="brand" href="./"><b>MM<span>R</span></b><span><small>Mutual Fund &amp; Market Review</small>Monthly tools</span></a>
+<nav><a href="./" aria-current="page">Home</a><a href="editor/">Editor</a><a href="toolkit/">RupeeVest toolkit</a></nav></header>
+
+<h1>Everything for the monthly video, <em>made once, downloaded in one click.</em></h1>
+<p class="lead">Mark what fund managers did on RupeeVest, record, then make the cover, YouTube thumbnail and Instagram post from the same monthly data. Everything runs in your browser: nothing is uploaded anywhere.</p>
+<a class="btn lime" href="editor/">Open the monthly editor →</a>
+
+<h2>This month in four steps</h2>
+<p>Holdings are usually out by the 10th–15th. Aim to publish within a few days.</p>
+<ol class="steps">
+<li><b>Find the moves</b>On RupeeVest stock pages, the <a href="toolkit/">toolkit</a> highlights bought, sold, new and exited positions. Use <i>Download moves</i> for the stocks you'll feature.</li>
+<li><b>Record</b>Turn on presenter mode (<kbd>Alt</kbd>+<kbd>Shift</kbd>+<kbd>P</kbd>) for bigger popups and badges on screen.</li>
+<li><b>Write the words</b>Run <code>nps content make</code> on the transcript: titles, chapters, description, Shorts and thumbnail text, with every number checked.</li>
+<li><b>Make the images</b>In the <a href="editor/">editor</a>, load the moves and the pipeline reply, pick a hook, check it, then <i>Download pack</i>.</li>
+</ol>
+
+<h2>Tools</h2>
+<p>Each opens straight in the browser. To work offline, use the download link and open the saved file.</p>
+<div class="cards">
+<div class="card primary"><span class="tag">Main tool</span><h3>Monthly editor</h3>
+<p>Your MMR cover artwork, plus a YouTube thumbnail and an Instagram post built from the same data.</p>
+<ul><li>Hook ideas, phone-size and advice-wording checks</li><li>Preview in a YouTube feed before you publish</li><li><b>Download pack:</b> pick files, sizes and names; get one ZIP</li><li>Autosaves; reopens where you left off</li></ul>
+<div class="actions"><a class="btn lime" href="editor/">Open</a><a class="btn ghost" href="editor/index.html" download="MMR_Monthly_Editor.html">Download for offline use</a></div></div>
+<div class="card"><span class="tag">Original</span><h3>Classic cover editor</h3>
+<p>The original MMR monthly editor (v5), exactly as before: cover artwork, managers, stocks of the month, funds in focus, SVG and PNG export.</p>
+<div class="actions"><a class="btn" href="editor/classic.html">Open</a><a class="btn ghost" href="editor/classic.html" download="MMR_Monthly_Editor_classic.html">Download</a></div></div>
+<div class="card"><span class="tag">Tampermonkey script</span><h3>RupeeVest toolkit</h3>
+<p>Rule highlights and month-on-month hover popups on RupeeVest stock pages, with one-click rules, a scoreboard legend and presenter mode for recording.</p>
+<div class="actions"><a class="btn" href="toolkit/">How to install</a><a class="btn ghost" href="toolkit/mmr-rupeevest-toolkit.user.js">Install script</a></div></div>
+</div>
+
+<h2>One set of colours everywhere</h2>
+<p>Viewers learn these once. They mean the same thing in the highlights, popups, thumbnails and on-screen cards.</p>
+<div class="palette">
+<span class="swatch" style="--c:var(--bought)"><b>▲ BOUGHT</b> shares up <code>#39C98A</code></span>
+<span class="swatch" style="--c:var(--sold)"><b>▼ SOLD</b> shares down <code>#FF626F</code></span>
+<span class="swatch" style="--c:var(--new)"><b>✚ NEW</b> new holding <code>#38BDF8</code></span>
+<span class="swatch" style="--c:var(--exit)"><b>✖ EXIT</b> fully sold <code>#F4A340</code></span>
+<span class="swatch" style="--c:var(--big)"><b>◆ BIG MOVE</b> either way <code>#B38CFF</code></span>
+<span class="swatch" style="--c:var(--lime)"><b>MMR</b> brand accent <code>#B5E000</code></span>
+</div>
+
+<div class="note"><b>Describe, don't advise.</b> The editor flags words like BUY, SELL, MUST, MULTIBAGGER and BEST FUND. Say what funds did (“bought”, “exited”), let viewers draw conclusions, and check every number against the fund's own disclosure.</div>
+
+<footer><span>MMR monthly tools · runs entirely in your browser</span><span><a href="https://github.com/ai-for-decision/MMR-Tools">Source on GitHub</a></span></footer>
+</div>
+</body></html>

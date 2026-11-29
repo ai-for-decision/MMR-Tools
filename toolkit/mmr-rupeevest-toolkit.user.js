@@ -1,0 +1,909 @@
+// ==UserScript==
+// @name         MMR RupeeVest Toolkit (rule highlights + MoM hover)
+// @namespace    https://www.rupeevest.com/
+// @version      2.0.1
+// @homepageURL  https://ai-for-decision.github.io/MMR-Tools/toolkit/
+// @updateURL    https://ai-for-decision.github.io/MMR-Tools/toolkit/mmr-rupeevest-toolkit.user.js
+// @downloadURL  https://ai-for-decision.github.io/MMR-Tools/toolkit/mmr-rupeevest-toolkit.user.js
+// @description  Stock-level Mutual Fund Holdings: one-click month-on-month rules, standard MMR colours, change badges, a scoreboard legend, hover popups with a 4-month trend, presenter mode for recording, and rules saved in Tampermonkey storage (survive closing Brave). Replaces "Rule Highlighter" v1.3 and "MoM Hover" v1.2.
+// @match        https://www.rupeevest.com/Mutual-Fund-Holdings/*
+// @match        https://rupeevest.com/Mutual-Fund-Holdings/*
+// @grant        GM_getValue
+// @grant        GM_setValue
+// @grant        GM_addValueChangeListener
+// @grant        GM_registerMenuCommand
+// @run-at       document-idle
+// @noframes
+// ==/UserScript==
+
+(function () {
+'use strict';
+
+const VERSION = '2.0.1';
+const KEY = 'mmr_rv_toolkit_v2';
+const LEGACY_KEY = 'rv_mmr_stock_holdings_rules_v1';
+const MONTHS = ['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'];
+
+// MMR signal palette: the same colours in these highlights, the hover popup, the thumbnail editor and on-screen cards.
+const PALETTE = {
+  increase: { color: '#39C98A', label: 'BOUGHT',   icon: '▲', text: 'Shares up by more than' },
+  decrease: { color: '#FF626F', label: 'SOLD',     icon: '▼', text: 'Shares down by more than' },
+  new:      { color: '#38BDF8', label: 'NEW',      icon: '✚', text: 'New holding (none in base month)' },
+  exit:     { color: '#F4A340', label: 'EXIT',     icon: '✖', text: 'Exited (none in target month)' },
+  either:   { color: '#B38CFF', label: 'BIG MOVE', icon: '◆', text: 'Shares changed either way by more than' },
+};
+const HOLD = { color: '#8E9A94', label: 'HOLD', icon: '●' };
+const OPS = Object.keys(PALETTE);
+const SPECIFIC = ['new', 'exit', 'increase', 'decrease', 'either']; // which colour wins when several rules match
+const MOVE_PCT = 5; // |Δ shares| ≥ 5% counts as bought/sold in the scoreboard; smaller is HOLD
+const NEGLIGIBLE = 0.01; // base < 1% of the other month = new from / exit to a negligible holding
+const PRESETS = [
+  { op: 'increase', threshold: 20, name: 'Bought >20%' },
+  { op: 'decrease', threshold: 20, name: 'Sold >20%' },
+  { op: 'new', name: 'New entries' },
+  { op: 'exit', name: 'Exits' },
+  { op: 'either', threshold: 50, name: 'Big move >50%' },
+];
+const PASSIVE_TERMS = 'Index, ETF, Exchange Traded, FOF, Fund of Fund, Arbitrage';
+
+// ---------------------------------------------------------------------------------------------
+// Settings: Tampermonkey storage first (kept when Brave clears site data on exit), mirrored to
+// localStorage; the v1 highlighter's rules are migrated once.
+// ---------------------------------------------------------------------------------------------
+const hasGM = typeof GM_getValue === 'function' && typeof GM_setValue === 'function';
+let settings = null;
+let storageNote = '';
+
+function makeId() { return 'r' + Date.now().toString(36) + Math.random().toString(36).slice(2, 7); }
+function safeColor(v) { return /^#[0-9a-f]{6}$/i.test(String(v || '')) ? String(v).toUpperCase() : null; }
+function clampNum(v, lo, hi, def) { const n = Number(v); return Number.isFinite(n) ? Math.max(lo, Math.min(hi, n)) : def; }
+
+function makeRule(p = {}) {
+  const op = OPS.includes(p.op) ? p.op : 'increase';
+  return {
+    id: String(p.id || makeId()),
+    name: String(p.name || PALETTE[op].label).slice(0, 70),
+    op,
+    threshold: clampNum(p.threshold, 0, 10000, 20),
+    color: safeColor(p.color),
+    target: String(p.target || '@latest'),
+    base: String(p.base || '@prev'),
+    nameMode: ['all', 'include', 'exclude'].includes(p.nameMode) ? p.nameMode : 'all',
+    nameTerms: String(p.nameTerms || '').slice(0, 250),
+    minWeight: clampNum(p.minWeight, 0, 100, 0),
+    enabled: p.enabled !== false,
+  };
+}
+
+function defaultPrefs() {
+  return { highlights: true, hover: true, badges: 'matched', rowTint: true, scoreboard: true, focus: false,
+           presenter: false, fixedColors: true, numbers: 'indian', hoverDelay: 120,
+           passive: { enabled: true, terms: PASSIVE_TERMS } };
+}
+
+function normalize(obj) {
+  const prefs = Object.assign(defaultPrefs(), obj && obj.prefs);
+  prefs.passive = Object.assign({ enabled: true, terms: PASSIVE_TERMS }, obj && obj.prefs && obj.prefs.passive);
+  if (!['matched', 'all', 'off'].includes(prefs.badges)) prefs.badges = 'matched';
+  if (!['indian', 'intl'].includes(prefs.numbers)) prefs.numbers = 'indian';
+  prefs.hoverDelay = clampNum(prefs.hoverDelay, 0, 2000, 120);
+  const rules = Array.isArray(obj && obj.rules) ? obj.rules.map(makeRule) : PRESETS.slice(0, 4).map(makeRule);
+  return { version: 2, rules, prefs, savedAt: obj && obj.savedAt || null };
+}
+
+function migrateLegacy(list) {
+  const legacyDefault = { decrease: '#FF626F', increase: '#39C98A', either: '#B38CFF', new: '#38BDF8', exit: '#F4A340' };
+  const rules = list.map(r => makeRule({
+    id: r.id, name: r.name, op: r.op, threshold: r.threshold, enabled: r.enabled,
+    target: r.targetMonth || r.month || '@latest', base: r.baseMonth || '@prev',
+    nameMode: r.nameMode, nameTerms: r.nameTerms,
+    color: safeColor(r.color) && safeColor(r.color) !== legacyDefault[r.op] ? r.color : null,
+  }));
+  const s = normalize({ rules });
+  s.prefs.passive.enabled = false; // v1 had no passive-fund filter: keep what the operator saw
+  s.prefs.fixedColors = rules.every(r => !r.color);
+  return s;
+}
+
+function readRaw() {
+  try {
+    if (hasGM) {
+      const v = GM_getValue(KEY, null);
+      if (v) return typeof v === 'string' ? JSON.parse(v) : v;
+    }
+  } catch (e) { console.warn('[MMR] Could not read Tampermonkey storage', e); }
+  try { const s = localStorage.getItem(KEY); if (s) return JSON.parse(s); } catch (e) { /* ignore */ }
+  return null;
+}
+
+function loadSettings() {
+  const raw = readRaw();
+  if (raw) return normalize(raw);
+  try {
+    const legacy = localStorage.getItem(LEGACY_KEY);
+    if (legacy) {
+      const parsed = JSON.parse(legacy);
+      if (Array.isArray(parsed)) { const s = migrateLegacy(parsed); s.migrated = true; return s; }
+    }
+  } catch (e) { /* ignore */ }
+  return normalize(null);
+}
+
+function saveSettings() {
+  settings.savedAt = new Date().toISOString();
+  const json = JSON.stringify({ version: 2, rules: settings.rules, prefs: settings.prefs, savedAt: settings.savedAt });
+  let ok = false;
+  try { if (hasGM) { GM_setValue(KEY, json); ok = true; } } catch (e) { console.warn('[MMR] Tampermonkey storage failed', e); }
+  try { localStorage.setItem(KEY, json); ok = true; } catch (e) { /* private window or blocked */ }
+  storageNote = hasGM ? 'Saved in Tampermonkey storage: kept when Brave closes or clears this site’s data.'
+                      : 'Saved in this site’s browser storage only. Export a backup: Brave may clear it on exit.';
+  if (!ok) storageNote = 'Could not save. Use Export to keep a copy of your rules.';
+  return ok;
+}
+
+settings = loadSettings();
+if (settings.migrated) { delete settings.migrated; saveSettings(); console.info('[MMR] Migrated rules from the v1 highlighter.'); }
+else saveSettings();
+
+// ---------------------------------------------------------------------------------------------
+// Reading the RupeeVest tables
+// ---------------------------------------------------------------------------------------------
+const clean = v => String(v ?? '').replace(/ /g, ' ').replace(/\s+/g, ' ').trim();
+const esc = v => String(v ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+function isOwn(node) {
+  const el = node && (node.nodeType === 1 ? node : node.parentElement);
+  return !!(el && el.closest && el.closest('[data-mmr]'));
+}
+function ownText(el) {
+  let s = '';
+  el.childNodes.forEach(n => {
+    if (n.nodeType === 3) s += n.nodeValue;
+    else if (n.nodeType === 1 && !n.hasAttribute('data-mmr')) s += ownText(n);
+  });
+  return s;
+}
+function parseNumber(text) {
+  const t = clean(text).replace(/,/g, '');
+  if (!t || /^[-–—]$/.test(t)) return null;
+  const m = t.match(/[-+]?(?:\d+(?:\.\d*)?|\.\d+)/);
+  if (!m) return null;
+  const n = Number(m[0]);
+  return Number.isFinite(n) ? n : null;
+}
+function monthOf(text) { const m = clean(text).match(/\b([A-Z][a-z]{2})-(\d{2})\b/); return m && MONTHS.includes(m[1]) ? m[1] + '-' + m[2] : null; }
+function monthKey(m) { const [a, b] = m.split('-'); return (2000 + Number(b)) * 12 + MONTHS.indexOf(a); }
+
+function headerGrid(table) {
+  const rows = Array.from(table.querySelectorAll('thead tr'));
+  const grid = [];
+  rows.forEach((row, ri) => {
+    grid[ri] = grid[ri] || [];
+    let col = 0;
+    Array.from(row.children).forEach(cell => {
+      while (grid[ri][col]) col++;
+      const cs = Math.max(1, Number(cell.colSpan) || 1), rs = Math.max(1, Number(cell.rowSpan) || 1);
+      for (let r = ri; r < Math.min(rows.length, ri + rs); r++) {
+        grid[r] = grid[r] || [];
+        for (let c = col; c < col + cs; c++) grid[r][c] = cell;
+      }
+      col += cs;
+    });
+  });
+  return grid;
+}
+
+function tableModel(table) {
+  const grid = headerGrid(table);
+  if (!grid.length) return null;
+  const width = Math.max(...grid.map(r => r.length));
+  const heads = [];
+  for (let c = 0; c < width; c++) {
+    const seen = new Set(), texts = [];
+    grid.forEach(r => { const cell = r[c]; if (cell && !seen.has(cell)) { seen.add(cell); const t = clean(cell.textContent); if (t) texts.push(t); } });
+    heads[c] = texts;
+  }
+  const byMonth = new Map();
+  grid.forEach(r => r.forEach((cell, c) => {
+    const m = cell && monthOf(cell.textContent);
+    if (!m || byMonth.has(m)) return;
+    byMonth.set(m, { month: m, key: monthKey(m), start: r.indexOf(cell), span: Math.max(1, Number(cell.colSpan) || 1) });
+  }));
+  const groups = Array.from(byMonth.values()).sort((a, b) => a.key - b.key); // oldest first
+  groups.forEach(g => {
+    const cols = []; for (let c = g.start; c < g.start + g.span; c++) cols.push(c);
+    const find = rx => cols.find(c => (heads[c] || []).some(t => rx.test(t))) ?? null;
+    g.shareCol = find(/no\.?\s*of\s*shares|\bshares\b|shareholding/i);
+    g.aumCol = cols.find(c => (heads[c] || []).some(t => /\baum\b/i.test(t) && !/%/.test(t))) ?? null;
+    g.weightCol = find(/%\s*of\s*aum|aum\s*%/i);
+  });
+  const headText = clean(table.querySelector('thead')?.textContent).toLowerCase();
+  const kind = headText.includes('fund name') && headText.includes('fund manager') && /no\.?\s*of\s*shares/.test(headText) ? 'funds'
+    : (table.id === 'stock_summary' || (headText.includes('sector') && /no\.?\s*of funds/.test(headText) && /shares/.test(headText))) ? 'summary' : null;
+  if (!kind || groups.length < 2 || groups.some(g => g.shareCol === null)) return null;
+  const aumHead = groups.find(g => g.aumCol !== null);
+  const aumUnit = aumHead && /\bcr\b|crore/i.test((heads[aumHead.aumCol] || []).join(' ')) ? 1 : aumHead && /lakh|lacs?/i.test((heads[aumHead.aumCol] || []).join(' ')) ? 0.01 : 1;
+  return { table, kind, groups, width, aumUnit, latest: groups[groups.length - 1] };
+}
+
+function resolve(model, token, target) {
+  const gs = model.groups;
+  if (token === '@latest') return model.latest;
+  if (token === '@prev') { const t = target || model.latest; const older = gs.filter(g => g.key < t.key); return older[older.length - 1] || null; }
+  return gs.find(g => g.month === token) || null;
+}
+
+function readRow(row, model) {
+  const cells = Array.from(row.children);
+  const shares = {};
+  model.groups.forEach(g => { const c = cells[g.shareCol]; shares[g.month] = c ? parseNumber(ownText(c)) : null; });
+  const L = model.latest;
+  const aum = L.aumCol !== null && cells[L.aumCol] ? parseNumber(ownText(cells[L.aumCol])) : null;
+  const weight = L.weightCol !== null && cells[L.weightCol] ? parseNumber(ownText(cells[L.weightCol])) : null;
+  const nameCell = cells[0];
+  const name = model.kind === 'summary' ? 'All mutual funds (total)' : clean(nameCell ? ownText(nameCell) : '') || 'Fund';
+  const manager = model.kind === 'funds' && cells[1] ? clean(ownText(cells[1])) : '';
+  return { row, cells, name, lower: name.toLowerCase(), manager, shares, aumCr: aum !== null ? aum * model.aumUnit : null, weight };
+}
+
+function compare(rd, tg, bg) {
+  const cur = rd.shares[tg.month], prev = rd.shares[bg.month];
+  const c = cur || 0, p = prev || 0;
+  let status, pct = null, negligible = false;
+  if (c > 0 && p <= 0) status = 'new';
+  else if (p > 0 && c <= 0) { status = 'exit'; pct = -100; }
+  else if (c <= 0 && p <= 0) status = 'none';
+  // Minimum base (same rule as the NPS tracker): a base under 1% of today's holding is "new from negligible",
+  // never a 6-digit %. Likewise a holding cut to under 1% of the base is an exit to a negligible residue.
+  else if (p < c * NEGLIGIBLE) { status = 'new'; negligible = true; }
+  else if (c < p * NEGLIGIBLE) { status = 'exit'; negligible = true; pct = (c - p) / p * 100; }
+  else { pct = (c - p) / p * 100; status = pct >= MOVE_PCT ? 'increase' : pct <= -MOVE_PCT ? 'decrease' : 'hold'; }
+  return { cur, prev, delta: c - p, pct, status, negligible, target: tg, base: bg };
+}
+
+function termsOf(s) { return String(s || '').split(/[,;|]+/).map(t => t.trim().toLowerCase()).filter(Boolean); }
+function isPassive(rd) { const p = settings.prefs.passive; return p.enabled && termsOf(p.terms).some(t => rd.lower.includes(t)); }
+
+function matches(rule, rd, cmp) {
+  if (!rule.enabled || !cmp) return false;
+  const terms = termsOf(rule.nameTerms);
+  if (rule.nameMode !== 'all' && terms.length) {
+    const hit = terms.some(t => rd.lower.includes(t));
+    if (rule.nameMode === 'include' ? !hit : hit) return false;
+  }
+  if (rule.minWeight > 0 && rule.op !== 'exit' && cmp.target === rd.model.latest && rd.weight !== null && rd.weight < rule.minWeight) return false;
+  const t = rule.threshold;
+  switch (rule.op) {
+    case 'increase': return cmp.pct !== null && cmp.status !== 'exit' && cmp.pct > t;
+    case 'decrease': return cmp.pct !== null && cmp.pct < -t;
+    case 'either': return cmp.pct !== null && Math.abs(cmp.pct) > t;
+    case 'new': return cmp.status === 'new';
+    case 'exit': return cmp.status === 'exit';
+  }
+  return false;
+}
+
+function ruleColor(rule) { return !settings.prefs.fixedColors && rule.color ? rule.color : PALETTE[rule.op].color; }
+function rgba(hex, a) { const n = parseInt(hex.slice(1), 16); return `rgba(${n >> 16 & 255},${n >> 8 & 255},${n & 255},${a})`; }
+
+// ---------------------------------------------------------------------------------------------
+// Number formats
+// ---------------------------------------------------------------------------------------------
+function fmtCount(v) {
+  if (v === null || v === undefined || !Number.isFinite(v)) return '—';
+  const a = Math.abs(v);
+  const trim = s => s.replace(/\.0+$/, '').replace(/(\.\d*[1-9])0+$/, '$1');
+  if (settings.prefs.numbers === 'indian') {
+    if (a >= 1e7) return trim((a / 1e7).toFixed(2)) + ' Cr';
+    if (a >= 1e5) return trim((a / 1e5).toFixed(2)) + ' L';
+    return Math.round(a).toLocaleString('en-IN');
+  }
+  if (a >= 1e9) return trim((a / 1e9).toFixed(2)) + 'B';
+  if (a >= 1e6) return trim((a / 1e6).toFixed(2)) + 'M';
+  if (a >= 1e3) return trim((a / 1e3).toFixed(1)) + 'K';
+  return Math.round(a).toLocaleString('en-IN');
+}
+function fmtSigned(v) { return v === null || !Number.isFinite(v) ? '—' : (v > 0 ? '+' : v < 0 ? '−' : '') + fmtCount(Math.abs(v)); }
+function fmtPct(v, dp = 1) { return v === null || !Number.isFinite(v) ? '—' : (v > 0 ? '+' : v < 0 ? '−' : '') + Math.abs(v).toFixed(dp) + '%'; }
+function fmtCr(cr) { return cr === null || !Number.isFinite(cr) ? '—' : '₹' + cr.toLocaleString('en-IN', { maximumFractionDigits: cr >= 100 ? 0 : 2 }) + ' Cr'; }
+function statusInfo(s) { return PALETTE[s] || HOLD; }
+function badgeText(cmp) {
+  if (cmp.status === 'new') return '✚ NEW';
+  if (cmp.status === 'exit') return '✖ EXIT';
+  if (cmp.pct === null) return '';
+  return (cmp.pct > 0 ? '▲ ' : cmp.pct < 0 ? '▼ ' : '● ') + Math.abs(cmp.pct).toFixed(Math.abs(cmp.pct) >= 10 ? 0 : 1) + '%';
+}
+
+// ---------------------------------------------------------------------------------------------
+// Styles
+// ---------------------------------------------------------------------------------------------
+function addStyles() {
+  if (document.getElementById('mmr-style')) return;
+  const st = document.createElement('style');
+  st.id = 'mmr-style'; st.setAttribute('data-mmr', '');
+  st.textContent = `
+tr.mmr-row>td{background-image:linear-gradient(var(--mmr-t),var(--mmr-t))}
+tr.mmr-hide{display:none!important}
+td.mmr-name{box-shadow:inset 5px 0 0 var(--mmr-c);background-image:var(--mmr-stripes,none),linear-gradient(var(--mmr-t2),var(--mmr-t2))!important;background-size:var(--mmr-sw,0) 100%,100% 100%!important;background-position:right top,0 0!important;background-repeat:no-repeat!important;padding-left:10px!important}
+td.mmr-cell{box-shadow:inset 0 0 0 2px var(--mmr-c);background-image:linear-gradient(var(--mmr-t2),var(--mmr-t2))!important;font-weight:700}
+.mmr-badge{display:inline-block;margin-left:6px;padding:0 6px;border-radius:999px;font:700 10.5px/1.6 -apple-system,BlinkMacSystemFont,Segoe UI,Roboto,Arial,sans-serif;color:#08100c;background:var(--mmr-c);white-space:nowrap;vertical-align:middle;font-variant-numeric:tabular-nums;letter-spacing:.2px}
+html.mmr-presenter .mmr-badge{font-size:12.5px;padding:1px 8px}
+#mmr-scoreboard{display:flex;flex-wrap:wrap;align-items:center;gap:8px;margin:10px 0;padding:10px 12px;border-radius:10px;background:#101614;color:#EDF2EC;font:600 12.5px/1.35 -apple-system,BlinkMacSystemFont,Segoe UI,Roboto,Arial,sans-serif;box-shadow:0 2px 10px rgba(0,0,0,.18)}
+#mmr-scoreboard .mmr-sb-title{font-size:13.5px;font-weight:800;margin-right:6px;letter-spacing:.2px}
+#mmr-scoreboard .mmr-sb-title small{display:block;font-size:11px;font-weight:600;color:#A7B3AE}
+#mmr-scoreboard .mmr-pill{display:inline-flex;align-items:center;gap:6px;padding:4px 10px;border-radius:999px;border:1px solid var(--mmr-c);background:${'rgba(255,255,255,.03)'};color:#EDF2EC;cursor:default;font-variant-numeric:tabular-nums}
+#mmr-scoreboard .mmr-pill b{color:var(--mmr-c);font-size:14px}
+#mmr-scoreboard .mmr-dot{width:10px;height:10px;border-radius:3px;background:var(--mmr-c);display:inline-block}
+#mmr-scoreboard .mmr-sep{width:1px;height:22px;background:#2b3833;margin:0 2px}
+#mmr-scoreboard .mmr-muted{color:#A7B3AE;font-weight:500;font-size:11.5px}
+#mmr-scoreboard button{border:1px solid #3b5048;border-radius:7px;background:#1a2621;color:#EDF2EC;padding:5px 10px;font:600 11.5px -apple-system,BlinkMacSystemFont,Segoe UI,Roboto,Arial,sans-serif;cursor:pointer}
+#mmr-scoreboard button[aria-pressed=true]{background:#B5E000;color:#0b1304;border-color:#B5E000}
+#mmr-scoreboard .mmr-sb-actions{margin-left:auto;display:flex;gap:6px}
+html.mmr-presenter #mmr-scoreboard{font-size:15px;padding:12px 16px}
+html.mmr-presenter #mmr-scoreboard .mmr-sb-title{font-size:17px}
+html.mmr-presenter #mmr-scoreboard .mmr-pill b{font-size:17px}
+html.mmr-presenter #mmr-scoreboard .mmr-sb-actions{display:none}
+#mmr-toggle{position:fixed;right:158px;bottom:18px;z-index:2147483000;border:1px solid #39C98A;border-radius:9px;background:#141a17;color:#F5F7F6;padding:9px 13px;font:650 12px/1.2 -apple-system,BlinkMacSystemFont,Segoe UI,Roboto,Arial,sans-serif;box-shadow:0 5px 22px rgba(0,0,0,.25);cursor:pointer}
+html.mmr-presenter #mmr-toggle{opacity:.18;padding:6px 8px}
+html.mmr-presenter #mmr-toggle:hover{opacity:1}
+#mmr-panel{position:fixed;right:58px;bottom:62px;z-index:2147483001;width:min(420px,calc(100vw - 32px));max-height:min(82vh,820px);overflow:auto;box-sizing:border-box;display:none;background:#121816;color:#EDF2EC;border:1px solid #3a4a42;border-radius:14px;box-shadow:0 14px 40px rgba(0,0,0,.45);font:12px/1.4 -apple-system,BlinkMacSystemFont,Segoe UI,Roboto,Arial,sans-serif}
+#mmr-panel *{box-sizing:border-box}
+#mmr-panel.open{display:block}
+#mmr-panel header{position:sticky;top:0;z-index:2;display:flex;justify-content:space-between;gap:10px;padding:12px 14px;background:#17201c;border-bottom:1px solid #2e3b35}
+#mmr-panel h2{margin:0;font-size:14px;font-weight:800}
+#mmr-panel header p{margin:2px 0 0;color:#A7B3AE;font-size:11px}
+#mmr-panel section{padding:11px 14px;border-bottom:1px solid #26312c}
+#mmr-panel h3{margin:0 0 8px;font-size:11px;letter-spacing:.7px;text-transform:uppercase;color:#31CFC9}
+#mmr-panel .mmr-chips{display:flex;flex-wrap:wrap;gap:6px}
+#mmr-panel .mmr-chip{border:1px solid var(--mmr-c);background:transparent;color:#EDF2EC;border-radius:999px;padding:5px 10px;font:650 11.5px inherit;cursor:pointer}
+#mmr-panel .mmr-chip b{color:var(--mmr-c)}
+#mmr-panel .mmr-chip:hover{background:${'rgba(255,255,255,.06)'}}
+#mmr-panel .mmr-rule{border:1px solid #2e3b35;border-left:5px solid var(--mmr-c);border-radius:9px;margin:0 0 7px;background:#161e1a}
+#mmr-panel .mmr-rule.off{opacity:.55}
+#mmr-panel .mmr-rule-line{display:flex;align-items:center;gap:7px;padding:7px 8px}
+#mmr-panel .mmr-rule-text{flex:1;min-width:0}
+#mmr-panel .mmr-rule-text b{display:block;font-size:12px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#mmr-panel .mmr-rule-text span{display:block;color:#A7B3AE;font-size:10.5px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#mmr-panel .mmr-count{font-weight:800;font-variant-numeric:tabular-nums;color:var(--mmr-c);min-width:26px;text-align:right}
+#mmr-panel .mmr-warn{color:#F4A340;font-size:10.5px;padding:0 8px 7px}
+#mmr-panel .mmr-icon{border:1px solid #34443c;background:#1c2621;color:#DCE5DF;border-radius:6px;width:26px;height:26px;padding:0;cursor:pointer;font-size:12px}
+#mmr-panel .mmr-icon:hover{background:#26332d}
+#mmr-panel .mmr-edit{padding:4px 9px 9px;display:grid;grid-template-columns:1fr 1fr;gap:7px}
+#mmr-panel .mmr-edit .wide{grid-column:1/-1}
+#mmr-panel label.f{display:flex;flex-direction:column;gap:3px;color:#A7B3AE;font-size:10.5px}
+#mmr-panel input[type=text],#mmr-panel input[type=number],#mmr-panel select{width:100%;background:#0d1210;color:#EDF2EC;border:1px solid #3a4a42;border-radius:6px;padding:6px 7px;font:12px -apple-system,BlinkMacSystemFont,Segoe UI,Roboto,Arial,sans-serif}
+#mmr-panel input[type=color]{width:100%;height:29px;padding:2px;border:1px solid #3a4a42;border-radius:6px;background:#0d1210}
+#mmr-panel input[type=checkbox]{accent-color:#39C98A;margin:0}
+#mmr-panel .mmr-opts{display:grid;grid-template-columns:1fr 1fr;gap:6px 12px}
+#mmr-panel .mmr-opts label{display:flex;align-items:center;gap:6px;font-size:11.5px}
+#mmr-panel .mmr-btn{border:1px solid #3b5048;border-radius:7px;background:#1a2621;color:#EDF2EC;padding:7px 10px;font:650 11.5px -apple-system,BlinkMacSystemFont,Segoe UI,Roboto,Arial,sans-serif;cursor:pointer}
+#mmr-panel .mmr-btn.primary{background:#B5E000;border-color:#B5E000;color:#0b1304}
+#mmr-panel .mmr-row-btns{display:flex;flex-wrap:wrap;gap:6px}
+#mmr-panel .mmr-note{color:#A7B3AE;font-size:10.5px;margin-top:7px}
+#mmr-panel kbd{background:#0d1210;border:1px solid #3a4a42;border-radius:4px;padding:0 4px;font-size:10px}
+#mmr-popup{position:fixed;z-index:2147483647;display:none;min-width:230px;max-width:320px;padding:11px 13px 10px;background:rgba(14,19,17,.97);color:#F2F5F3;border:1px solid var(--mmr-c,#3a4a42);border-radius:10px;box-shadow:0 10px 30px rgba(0,0,0,.4);font:12.5px/1.4 -apple-system,BlinkMacSystemFont,Segoe UI,Roboto,Arial,sans-serif;pointer-events:none;font-variant-numeric:tabular-nums}
+#mmr-popup.pinned{pointer-events:auto}
+html.mmr-presenter #mmr-popup{font-size:15.5px;min-width:290px;max-width:390px;padding:14px 16px 12px}
+#mmr-popup .t{font-weight:800;font-size:1.03em;max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+#mmr-popup .s{display:flex;align-items:center;justify-content:space-between;gap:10px;margin:3px 0 7px;color:#A7B3AE;font-size:.88em}
+#mmr-popup .chip{padding:1px 8px;border-radius:999px;background:var(--mmr-c);color:#08100c;font-weight:800;font-size:.85em;letter-spacing:.3px}
+#mmr-popup .r{display:flex;justify-content:space-between;gap:16px;border-top:1px solid rgba(255,255,255,.08);padding:4px 0}
+#mmr-popup .r span{color:#A7B3AE}
+#mmr-popup .rules{margin-top:6px;font-size:.85em;color:#CFD8D3}
+#mmr-popup .rules i{display:inline-block;width:8px;height:8px;border-radius:2px;margin-right:5px;background:var(--c)}
+#mmr-popup svg{display:block;margin-top:6px}
+#mmr-popup .pin{color:#A7B3AE;font-size:.78em;text-align:right;margin-top:3px}
+`;
+  (document.head || document.documentElement).appendChild(st);
+}
+
+// ---------------------------------------------------------------------------------------------
+// Scan + highlight
+// ---------------------------------------------------------------------------------------------
+let fundModel = null, summaryModel = null, rowData = [], ruleStats = new Map(), statusCounts = null;
+let lastSignature = '', scanTimer = null, scanCount = 0, lastScanMs = 0;
+
+function stockInfo() {
+  const fromTitle = clean((document.title.split('|')[1] || ''));
+  const text = clean(document.body ? document.body.innerText.slice(0, 6000) : '');
+  const m = text.match(/Stock\s*Name\s*:\s*(.+?)\s*\(As on ([^)]+)\)/i);
+  return { name: m ? clean(m[1]) : fromTitle || 'Stock', asOn: m ? m[2] : '' };
+}
+let stock = { name: '', asOn: '' };
+
+function clearMarks(table) {
+  if (!table) return;
+  table.querySelectorAll('[data-mmr]').forEach(n => n.remove());
+  table.querySelectorAll('.mmr-row,.mmr-hide,.mmr-name,.mmr-cell').forEach(el => {
+    el.classList.remove('mmr-row', 'mmr-hide', 'mmr-name', 'mmr-cell');
+    ['--mmr-c', '--mmr-t', '--mmr-t2', '--mmr-stripes', '--mmr-sw'].forEach(p => el.style.removeProperty(p));
+  });
+}
+
+function scan() {
+  const t0 = performance.now();
+  scanCount++;
+  addStyles();
+  ensureUI();
+  let fund = null, summary = null;
+  document.querySelectorAll('table').forEach(t => {
+    if (isOwn(t)) return;
+    const m = tableModel(t);
+    if (!m) return;
+    if (m.kind === 'funds' && !fund) fund = m;
+    if (m.kind === 'summary' && !summary) summary = m;
+  });
+  if (fundModel && fundModel.table !== (fund && fund.table)) clearMarks(fundModel.table);
+  fundModel = fund; summaryModel = summary;
+  if (!fund) { rowData = []; statusCounts = null; renderScoreboard(); updateToggle(); refreshPanelCounts(); return; }
+  clearMarks(fund.table);
+  const sig = fund.groups.map(g => g.month).join(',') + '|' + document.title;
+  if (sig !== lastSignature) { lastSignature = sig; stock = stockInfo(); if (panelOpen) renderPanel(); }
+
+  rowData = Array.from(fund.table.querySelectorAll('tbody tr'))
+    .filter(r => r.children.length >= fund.width - 1 && !/no data available/i.test(r.textContent))
+    .map(r => { const rd = readRow(r, fund); rd.model = fund; rd.passive = isPassive(rd); return rd; });
+
+  // Scoreboard counts: latest vs previous month, every active (non-passive) fund.
+  const L = fund.latest, P = resolve(fund, '@prev', L);
+  statusCounts = { increase: 0, decrease: 0, new: 0, exit: 0, hold: 0, passive: 0, target: L, base: P };
+  ruleStats = new Map(settings.rules.map(r => {
+    const tg = resolve(fund, r.target), bg = tg && resolve(fund, r.base, tg);
+    return [r.id, { count: 0, tg, bg, ok: !!(tg && bg && tg !== bg) }];
+  }));
+  const prefs = settings.prefs;
+  let highlighted = 0;
+  rowData.forEach(rd => {
+    if (rd.passive) { statusCounts.passive++; }
+    else if (P) { const c = compare(rd, L, P); if (statusCounts[c.status] !== undefined) statusCounts[c.status]++; rd.latestCmp = c; }
+    const hits = [];
+    if (!rd.passive) settings.rules.forEach(rule => {
+      const st = ruleStats.get(rule.id);
+      if (!st.ok) return;
+      const cmp = compare(rd, st.tg, st.bg);
+      if (matches(rule, rd, cmp)) { hits.push({ rule, cmp }); st.count++; }
+    });
+    rd.hits = hits;
+    if (hits.length) highlighted++;
+    if (!prefs.highlights) return;
+    if (hits.length) {
+      hits.sort((a, b) => SPECIFIC.indexOf(a.rule.op) - SPECIFIC.indexOf(b.rule.op));
+      const colors = [...new Set(hits.map(h => ruleColor(h.rule)))];
+      const main = colors[0];
+      if (prefs.rowTint) { rd.row.classList.add('mmr-row'); rd.row.style.setProperty('--mmr-t', rgba(main, .07)); }
+      const name = rd.cells[0];
+      if (name) {
+        name.classList.add('mmr-name');
+        name.style.setProperty('--mmr-c', main);
+        name.style.setProperty('--mmr-t2', rgba(main, .16));
+        if (colors.length > 1) {
+          name.style.setProperty('--mmr-stripes', 'linear-gradient(to right,' + colors.slice(0, 6).map((c, i) => `${c} ${i * 5}px ${(i + 1) * 5}px`).join(',') + ')');
+          name.style.setProperty('--mmr-sw', Math.min(colors.length, 6) * 5 + 'px');
+        }
+      }
+      const seenCells = new Set();
+      hits.forEach(h => {
+        const cell = rd.cells[h.cmp.target.shareCol];
+        if (!cell || seenCells.has(cell)) return;
+        seenCells.add(cell);
+        const col = ruleColor(h.rule);
+        cell.classList.add('mmr-cell');
+        cell.style.setProperty('--mmr-c', col);
+        cell.style.setProperty('--mmr-t2', rgba(col, .14));
+        if (prefs.badges !== 'off') addBadge(cell, h.cmp, col);
+      });
+    } else if (prefs.badges === 'all' && rd.latestCmp && !['none', 'hold'].includes(rd.latestCmp.status)) {
+      addBadge(rd.cells[L.shareCol], rd.latestCmp, statusInfo(rd.latestCmp.status).color);
+    }
+    if (prefs.focus && !hits.length) rd.row.classList.add('mmr-hide');
+  });
+  lastHighlighted = highlighted;
+  renderScoreboard();
+  updateToggle();
+  refreshPanelCounts();
+  lastScanMs = performance.now() - t0;
+}
+let lastHighlighted = 0;
+
+function addBadge(cell, cmp, color) {
+  if (!cell) return;
+  const txt = badgeText(cmp);
+  if (!txt) return;
+  const b = document.createElement('span');
+  b.setAttribute('data-mmr', 'badge');
+  b.className = 'mmr-badge';
+  b.style.setProperty('--mmr-c', color);
+  b.textContent = txt;
+  cell.appendChild(b);
+}
+
+// ---------------------------------------------------------------------------------------------
+// Scoreboard (on-screen legend for the video)
+// ---------------------------------------------------------------------------------------------
+function renderScoreboard() {
+  let sb = document.getElementById('mmr-scoreboard');
+  if (!fundModel || !settings.prefs.scoreboard || !statusCounts || !statusCounts.base) { if (sb) sb.remove(); return; }
+  const anchor = fundModel.table.closest('.dataTables_wrapper') || fundModel.table;
+  if (!sb) { sb = document.createElement('div'); sb.id = 'mmr-scoreboard'; sb.setAttribute('data-mmr', 'scoreboard'); }
+  if (sb.nextElementSibling !== anchor) anchor.parentNode.insertBefore(sb, anchor);
+  const sc = statusCounts;
+  const pill = (op, n, extra = '') => `<span class="mmr-pill" style="--mmr-c:${statusInfo(op).color}" title="${esc(extra)}">${statusInfo(op).icon} ${statusInfo(op).label} <b>${n}</b></span>`;
+  let total = '';
+  if (summaryModel) {
+    const row = summaryModel.table.querySelector('tbody tr');
+    if (row) {
+      const rd = readRow(row, summaryModel), sl = summaryModel.latest, sp = resolve(summaryModel, '@prev', sl);
+      if (sp) { const c = compare(rd, sl, sp); total = `<span class="mmr-muted">All MFs: ${fmtCount(c.cur)} shares, <b style="color:${statusInfo(c.status === 'hold' ? (c.pct >= 0 ? 'increase' : 'decrease') : c.status).color}">${fmtPct(c.pct)}</b></span>`; }
+    }
+  }
+  const legend = settings.rules.filter(r => r.enabled).map(r => {
+    const st = ruleStats.get(r.id);
+    return `<span class="mmr-pill" style="--mmr-c:${ruleColor(r)}"><i class="mmr-dot"></i>${esc(r.name)} <b>${st && st.ok ? st.count : '–'}</b></span>`;
+  }).join('');
+  sb.innerHTML = `<div class="mmr-sb-title">${esc(stock.name || 'Stock')}<small>${esc(sc.target.month)} vs ${esc(sc.base.month)} · ${rowData.length - sc.passive} active funds${sc.passive ? ` · ${sc.passive} passive ignored` : ''}</small></div>`
+    + `<span class="mmr-muted" title="Every active fund: shares up or down ${MOVE_PCT}% or more">All moves</span>`
+    + pill('increase', sc.increase, `Shares up ${MOVE_PCT}% or more`) + pill('decrease', sc.decrease, `Shares down ${MOVE_PCT}% or more (not exits)`)
+    + pill('new', sc.new) + pill('exit', sc.exit) + `<span class="mmr-sep"></span>` + (legend ? `<span class="mmr-muted">Highlighted</span>` + legend : '')
+    + (total ? `<span class="mmr-sep"></span>${total}` : '')
+    + `<span class="mmr-sb-actions"><button type="button" data-act="focus" aria-pressed="${settings.prefs.focus}" title="Alt+Shift+F">Only highlighted</button><button type="button" data-act="presenter" aria-pressed="${settings.prefs.presenter}" title="Alt+Shift+P">Presenter</button><button type="button" data-act="panel" title="Alt+Shift+R">Rules</button></span>`;
+}
+
+// ---------------------------------------------------------------------------------------------
+// Hover popup
+// ---------------------------------------------------------------------------------------------
+let popup = null, hoverTimer = null, activeCell = null, pinned = false;
+function ensurePopup() {
+  if (popup && popup.isConnected) return popup;
+  popup = document.createElement('div'); popup.id = 'mmr-popup'; popup.setAttribute('data-mmr', 'popup');
+  popup.setAttribute('role', 'tooltip');
+  document.body.appendChild(popup);
+  return popup;
+}
+function hidePopup(force) { if (pinned && !force) return; pinned = false; if (popup) { popup.style.display = 'none'; popup.classList.remove('pinned'); } activeCell = null; }
+
+function sparkline(rd, model, color) {
+  const pts = model.groups.map(g => ({ m: g.month, v: rd.shares[g.month] || 0 }));
+  const w = settings.prefs.presenter ? 300 : 220, h = settings.prefs.presenter ? 58 : 46, pad = 20, max = Math.max(...pts.map(p => p.v), 1);
+  const x = i => pad + i * (w - 2 * pad) / Math.max(1, pts.length - 1), y = v => h - 14 - (v / max) * (h - 24);
+  const line = pts.map((p, i) => `${x(i).toFixed(1)},${y(p.v).toFixed(1)}`).join(' ');
+  return `<svg width="${w}" height="${h}" viewBox="0 0 ${w} ${h}" aria-label="Shares by month">
+<polyline points="${line}" fill="none" stroke="${color}" stroke-width="2" stroke-linejoin="round"/>
+${pts.map((p, i) => `<circle cx="${x(i).toFixed(1)}" cy="${y(p.v).toFixed(1)}" r="${i === pts.length - 1 ? 3.6 : 2.6}" fill="${p.v ? color : '#0e1311'}" stroke="${color}" stroke-width="1.4"/><text x="${x(i).toFixed(1)}" y="${h - 2}" font-size="9.5" fill="#A7B3AE" text-anchor="middle" font-family="-apple-system,Segoe UI,Arial">${esc(p.m)}</text>`).join('')}
+</svg>`;
+}
+
+function popupFor(cell) {
+  const row = cell.closest('tr');
+  const table = cell.closest('table');
+  const model = fundModel && table === fundModel.table ? fundModel : summaryModel && table === summaryModel.table ? summaryModel : null;
+  if (!model || !row || row.parentElement.tagName !== 'TBODY') return null;
+  const cells = Array.from(row.children), idx = cells.indexOf(cell);
+  const isName = model.kind === 'funds' && idx === 0;
+  let group = model.groups.find(g => g.shareCol === idx);
+  if (!group && !isName) return null;
+  const rd = model.kind === 'funds' ? (rowData.find(r => r.row === row) || Object.assign(readRow(row, model), { model })) : Object.assign(readRow(row, model), { model });
+  if (isName) group = model.latest;
+  const base = resolve(model, '@prev', group);
+  const cmp = base ? compare(rd, group, base) : null;
+  const st = cmp ? statusInfo(cmp.status === 'none' ? 'hold' : cmp.status) : HOLD;
+  const color = st.color;
+  const rows = [];
+  rows.push(['Shares', fmtCount(cmp ? cmp.cur : rd.shares[group.month])]);
+  if (cmp) {
+    if (cmp.status === 'new') rows.push(['Change', `<b style="color:${color}">NEW · ${cmp.negligible ? 'from ' + fmtCount(cmp.prev) + ' (negligible)' : fmtCount(cmp.cur) + ' shares'}</b>`]);
+    else if (cmp.status === 'exit') rows.push(['Change', `<b style="color:${color}">EXITED · ${cmp.negligible ? fmtCount(cmp.cur) + ' left (negligible)' : fmtSigned(cmp.delta)}</b>`]);
+    else if (cmp.status !== 'none') rows.push(['Change', `<b style="color:${color}">${fmtSigned(cmp.delta)} (${fmtPct(cmp.pct)})</b>`]);
+  }
+  if (group === model.latest && model.kind === 'funds' && rd.weight !== null) {
+    const value = rd.aumCr !== null ? rd.aumCr * rd.weight / 100 : null;
+    rows.push(['Holding', `${fmtCr(value)} · ${rd.weight.toFixed(2)}% of AUM`]);
+  }
+  if (rd.manager) rows.push(['Manager', esc(rd.manager)]);
+  const hits = (rd.hits || []).filter(h => h.cmp.target === group);
+  const rulesHtml = hits.length ? `<div class="rules">${hits.map(h => `<div><i style="--c:${ruleColor(h.rule)}"></i>${esc(h.rule.name)}</div>`).join('')}</div>` : '';
+  return {
+    color,
+    html: `<div class="t" title="${esc(rd.name)}">${esc(rd.name)}</div>
+<div class="s"><span>${esc(group.month)}${base ? ' vs ' + esc(base.month) : ' · oldest month shown'}</span>${cmp && cmp.status !== 'none' ? `<span class="chip">${st.icon} ${st.label}</span>` : ''}</div>
+${rows.map(([k, v]) => `<div class="r"><span>${k}</span><strong>${v}</strong></div>`).join('')}
+${sparkline(rd, model, color)}${rulesHtml}${pinned ? '' : ''}`,
+  };
+}
+
+function showPopup(cell, pin) {
+  const data = popupFor(cell);
+  if (!data) return;
+  const p = ensurePopup();
+  p.style.setProperty('--mmr-c', data.color);
+  p.innerHTML = data.html + (pin ? '<div class="pin">Pinned · Esc or click elsewhere to close</div>' : '');
+  p.classList.toggle('pinned', !!pin);
+  p.style.display = 'block';
+  activeCell = cell; pinned = !!pin;
+  place(cell);
+}
+function place(cell) {
+  if (!popup || !cell.isConnected) return;
+  const r = cell.getBoundingClientRect(), pw = popup.offsetWidth, ph = popup.offsetHeight;
+  let left = r.right + 12, top = r.top - 6;
+  if (left + pw > innerWidth - 8) left = r.left - pw - 12;
+  if (top + ph > innerHeight - 8) top = innerHeight - ph - 8;
+  popup.style.left = Math.max(8, left) + 'px';
+  popup.style.top = Math.max(8, top) + 'px';
+}
+
+function hoverTarget(ev) {
+  const cell = ev.target && ev.target.closest && ev.target.closest('td');
+  if (!cell || isOwn(cell)) return null;
+  const table = cell.closest('table');
+  if (!table || !((fundModel && table === fundModel.table) || (summaryModel && table === summaryModel.table))) return null;
+  return cell;
+}
+
+document.addEventListener('mouseover', ev => {
+  if (!settings.prefs.hover || pinned) return;
+  const cell = hoverTarget(ev);
+  if (!cell) return;
+  if (cell === activeCell) return;
+  clearTimeout(hoverTimer);
+  hoverTimer = setTimeout(() => { if (!pinned) showPopup(cell, false); }, settings.prefs.hoverDelay);
+}, true);
+document.addEventListener('mouseout', ev => {
+  if (pinned) return;
+  const cell = hoverTarget(ev);
+  if (!cell) return;
+  if (ev.relatedTarget && cell.contains(ev.relatedTarget)) return;
+  clearTimeout(hoverTimer);
+  if (cell === activeCell) hidePopup();
+}, true);
+document.addEventListener('click', ev => {
+  if (isOwn(ev.target) && !(popup && popup.contains(ev.target))) return;
+  const cell = settings.prefs.hover && hoverTarget(ev);
+  if (cell && !(ev.target.closest('a'))) {
+    clearTimeout(hoverTimer);
+    if (pinned && cell === activeCell) { hidePopup(true); return; }
+    showPopup(cell, true);
+    return;
+  }
+  if (pinned && !(popup && popup.contains(ev.target))) hidePopup(true);
+}, true);
+addEventListener('scroll', () => { if (activeCell && popup && popup.style.display === 'block') place(activeCell); }, { passive: true });
+addEventListener('resize', () => { if (activeCell) place(activeCell); });
+
+// ---------------------------------------------------------------------------------------------
+// Panel (rules editor)
+// ---------------------------------------------------------------------------------------------
+let panel = null, toggle = null, panelOpen = false;
+const expanded = new Set();
+
+function ensureUI() {
+  if (!document.body) return;
+  document.documentElement.classList.toggle('mmr-presenter', !!settings.prefs.presenter);
+  if (!toggle || !toggle.isConnected) {
+    toggle = document.getElementById('mmr-toggle') || document.createElement('button');
+    toggle.id = 'mmr-toggle'; toggle.type = 'button'; toggle.setAttribute('data-mmr', 'toggle');
+    toggle.title = 'MMR rules & display (Alt+Shift+R)';
+    toggle.onclick = () => setPanel(!panelOpen);
+    document.body.appendChild(toggle);
+  }
+  if (!panel || !panel.isConnected) {
+    panel = document.createElement('aside'); panel.id = 'mmr-panel'; panel.setAttribute('data-mmr', 'panel');
+    panel.setAttribute('aria-label', 'MMR highlight rules');
+    panel.addEventListener('click', onPanelClick);
+    panel.addEventListener('change', onPanelChange);
+    document.body.appendChild(panel);
+    if (panelOpen) renderPanel();
+  }
+}
+function updateToggle() { if (toggle) toggle.textContent = `MMR · ${lastHighlighted} highlighted`; }
+function setPanel(open) { panelOpen = open; ensureUI(); panel.classList.toggle('open', open); if (open) renderPanel(); }
+
+function monthLabel(token, model, target) {
+  if (!model) return token === '@latest' ? 'Latest month' : token === '@prev' ? 'Month before' : token;
+  const g = resolve(model, token, target);
+  if (token === '@latest') return `Latest (${g ? g.month : '?'})`;
+  if (token === '@prev') return `Month before${g ? ' (' + g.month + ')' : ''}`;
+  return g ? token : token + ' (not on this page)';
+}
+function monthOptions(sel, isBase, target) {
+  const m = fundModel;
+  const opts = [isBase ? '@prev' : '@latest', ...(m ? m.groups.slice().reverse().map(g => g.month) : [])];
+  if (!opts.includes(sel)) opts.push(sel);
+  return opts.map(o => `<option value="${esc(o)}"${o === sel ? ' selected' : ''}>${esc(monthLabel(o, m, target))}</option>`).join('');
+}
+function describe(rule) {
+  const p = PALETTE[rule.op];
+  const thr = ['new', 'exit'].includes(rule.op) ? '' : ` ${rule.threshold}%`;
+  const terms = termsOf(rule.nameTerms);
+  const filter = rule.nameMode === 'all' || !terms.length ? '' : ` · ${rule.nameMode === 'include' ? 'only' : 'not'} “${terms.join(', ')}”`;
+  const mw = rule.minWeight > 0 ? ` · ≥${rule.minWeight}% of AUM` : '';
+  const st = ruleStats.get(rule.id);
+  const months = st && st.tg && st.bg ? `${st.tg.month} vs ${st.bg.month}` : `${monthLabel(rule.target)} vs ${monthLabel(rule.base)}`;
+  return `${p.icon} ${p.text.replace(' by more than', '')}${thr} · ${months}${filter}${mw}`;
+}
+
+function ruleHtml(rule) {
+  const col = ruleColor(rule), st = ruleStats.get(rule.id), open = expanded.has(rule.id);
+  let warn = '';
+  if (fundModel && st && !st.ok) warn = `<div class="mmr-warn">${!st.tg ? 'Target month is not on this page.' : !st.bg ? 'No base month before the target on this page.' : 'Target and base are the same month.'} <button type="button" class="mmr-btn" data-act="relative">Use latest vs month before</button></div>`;
+  const needsThr = !['new', 'exit'].includes(rule.op);
+  const edit = open ? `<div class="mmr-edit">
+<label class="f wide">Name<input type="text" data-f="name" maxlength="70" value="${esc(rule.name)}"></label>
+<label class="f">Condition<select data-f="op">${OPS.map(o => `<option value="${o}"${o === rule.op ? ' selected' : ''}>${PALETTE[o].icon} ${PALETTE[o].text}</option>`).join('')}</select></label>
+<label class="f">Threshold %<input type="number" data-f="threshold" min="0" max="10000" step="1" value="${rule.threshold}"${needsThr ? '' : ' disabled'}></label>
+<label class="f">Target month<select data-f="target">${monthOptions(rule.target, false)}</select></label>
+<label class="f">Compared with<select data-f="base">${monthOptions(rule.base, true, st && st.tg)}</select></label>
+<label class="f">Fund names<select data-f="nameMode"><option value="all"${rule.nameMode === 'all' ? ' selected' : ''}>All funds</option><option value="include"${rule.nameMode === 'include' ? ' selected' : ''}>Only names containing</option><option value="exclude"${rule.nameMode === 'exclude' ? ' selected' : ''}>Skip names containing</option></select></label>
+<label class="f">Words (comma-separated)<input type="text" data-f="nameTerms" maxlength="250" placeholder="Quant, DSP, Flexi" value="${esc(rule.nameTerms)}"></label>
+<label class="f">Min % of AUM (latest month)<input type="number" data-f="minWeight" min="0" max="100" step="0.1" value="${rule.minWeight}"></label>
+<label class="f">Colour${settings.prefs.fixedColors ? ' (standard on)' : ''}<input type="color" data-f="color" value="${col}"${settings.prefs.fixedColors ? ' disabled' : ''}></label>
+</div>` : '';
+  return `<div class="mmr-rule${rule.enabled ? '' : ' off'}" data-id="${esc(rule.id)}" style="--mmr-c:${col}">
+<div class="mmr-rule-line"><input type="checkbox" data-f="enabled"${rule.enabled ? ' checked' : ''} aria-label="Rule on">
+<div class="mmr-rule-text"><b>${esc(rule.name)}</b><span>${esc(describe(rule))}</span></div>
+<span class="mmr-count" data-count="${esc(rule.id)}">${st && st.ok ? st.count : '–'}</span>
+<button type="button" class="mmr-icon" data-act="edit" title="Edit">${open ? '▴' : '✎'}</button>
+<button type="button" class="mmr-icon" data-act="dup" title="Duplicate">⧉</button>
+<button type="button" class="mmr-icon" data-act="del" title="Delete">✕</button></div>${warn}${edit}</div>`;
+}
+
+function renderPanel() {
+  if (!panel) return;
+  const p = settings.prefs;
+  const chk = (k, label, title = '') => `<label title="${esc(title)}"><input type="checkbox" data-p="${k}"${p[k] ? ' checked' : ''}>${label}</label>`;
+  panel.innerHTML = `<header><div><h2>MMR highlights <span style="color:#A7B3AE;font-weight:500">v${VERSION}</span></h2><p>${esc(stock.name || 'Waiting for the holdings table…')}${fundModel ? ` · ${fundModel.latest.month} is the latest month` : ''}</p></div><button type="button" class="mmr-icon" data-act="close" aria-label="Close">✕</button></header>
+<section><h3>Add a rule in one click</h3><div class="mmr-chips">${PRESETS.map((pr, i) => `<button type="button" class="mmr-chip" data-act="preset" data-i="${i}" style="--mmr-c:${PALETTE[pr.op].color}"><b>${PALETTE[pr.op].icon}</b> ${esc(pr.name)}</button>`).join('')}</div>
+<div class="mmr-note">New rules compare the <b>latest month</b> with the <b>month before</b>, so they keep working next month. Edit ✎ to pick other months, a threshold or fund names.</div></section>
+<section><h3>Your rules</h3>${settings.rules.length ? settings.rules.map(ruleHtml).join('') : '<div class="mmr-note">No rules yet. Add one above.</div>'}
+<div class="mmr-row-btns" style="margin-top:8px"><button type="button" class="mmr-btn" data-act="starter">Reset to starter set</button></div></section>
+<section><h3>Display</h3><div class="mmr-opts">
+${chk('highlights', 'Highlights')}${chk('hover', 'Hover popups')}${chk('rowTint', 'Tint whole row')}${chk('scoreboard', 'Scoreboard + legend')}
+${chk('fixedColors', 'Standard MMR colours', 'Same colour for the same kind of move everywhere: thumbnails, popups, video cards')}${chk('presenter', 'Presenter mode', 'Bigger popups, badges and scoreboard; hides the controls while recording')}
+${chk('focus', 'Only highlighted rows')}
+<label>Badges <select data-p="badges" style="width:auto"><option value="matched"${p.badges === 'matched' ? ' selected' : ''}>on highlighted rows</option><option value="all"${p.badges === 'all' ? ' selected' : ''}>on every change</option><option value="off"${p.badges === 'off' ? ' selected' : ''}>off</option></select></label>
+<label>Numbers <select data-p="numbers" style="width:auto"><option value="indian"${p.numbers === 'indian' ? ' selected' : ''}>Lakh / crore</option><option value="intl"${p.numbers === 'intl' ? ' selected' : ''}>K / M / B</option></select></label>
+</div>
+<label class="f" style="margin-top:9px"><span><input type="checkbox" data-p="passive.enabled"${p.passive.enabled ? ' checked' : ''}> Ignore passive funds whose names contain</span><input type="text" data-p="passive.terms" value="${esc(p.passive.terms)}"></label>
+<div class="mmr-note">Shortcuts: <kbd>Alt</kbd>+<kbd>Shift</kbd>+<kbd>R</kbd> rules · <kbd>P</kbd> presenter · <kbd>F</kbd> only highlighted · <kbd>H</kbd> highlights on/off. Click a share cell to pin its popup.</div></section>
+<section><h3>Backup & export</h3><div class="mmr-row-btns">
+<button type="button" class="mmr-btn" data-act="export">Export rules</button><button type="button" class="mmr-btn" data-act="import">Import rules</button>
+<button type="button" class="mmr-btn primary" data-act="moves-json" title="For the MMR thumbnail editor and on-screen cards">Download moves (JSON)</button><button type="button" class="mmr-btn" data-act="moves-csv">Moves (CSV)</button></div>
+<div class="mmr-note">${esc(storageNote)}${settings.savedAt ? ' Last saved ' + esc(new Date(settings.savedAt).toLocaleString()) + '.' : ''}</div></section>`;
+}
+function refreshPanelCounts() {
+  if (!panelOpen || !panel) return;
+  settings.rules.forEach(r => {
+    const el = panel.querySelector(`[data-count="${CSS.escape(r.id)}"]`);
+    const st = ruleStats.get(r.id);
+    if (el) el.textContent = st && st.ok ? st.count : '–';
+  });
+}
+
+function commit(rerenderPanel = true) { saveSettings(); scan(); if (rerenderPanel && panelOpen) renderPanel(); }
+
+function onPanelClick(ev) {
+  const b = ev.target.closest('button[data-act]');
+  if (!b) return;
+  const act = b.dataset.act, card = b.closest('[data-id]'), id = card && card.dataset.id;
+  const rule = id && settings.rules.find(r => r.id === id);
+  if (act === 'close') return setPanel(false);
+  if (act === 'preset') { settings.rules.push(makeRule(PRESETS[Number(b.dataset.i)])); return commit(); }
+  if (act === 'starter') { if (confirm('Replace your rules with the starter set (Bought >20%, Sold >20%, New, Exits)? Export first if you want a copy.')) { settings.rules = PRESETS.slice(0, 4).map(makeRule); commit(); } return; }
+  if (act === 'edit' && rule) { expanded.has(id) ? expanded.delete(id) : expanded.add(id); return renderPanel(); }
+  if (act === 'dup' && rule) { const copy = makeRule(Object.assign({}, rule, { id: null, name: rule.name + ' (copy)' })); settings.rules.splice(settings.rules.indexOf(rule) + 1, 0, copy); expanded.add(copy.id); return commit(); }
+  if (act === 'del' && rule) { settings.rules = settings.rules.filter(r => r !== rule); return commit(); }
+  if (act === 'relative' && rule) { rule.target = '@latest'; rule.base = '@prev'; return commit(); }
+  if (act === 'export') return download(`mmr-rules-${new Date().toISOString().slice(0, 10)}.json`, JSON.stringify({ app: 'mmr-rupeevest-toolkit', version: 2, rules: settings.rules, prefs: settings.prefs }, null, 2), 'application/json');
+  if (act === 'import') return importRules();
+  if (act === 'moves-json') { const m = movesExport(); if (m) download(`mmr-moves-${slug(m.stock)}-${m.target}.json`, JSON.stringify(m, null, 2), 'application/json'); return; }
+  if (act === 'moves-csv') { const m = movesExport(); if (m) download(`mmr-moves-${slug(m.stock)}-${m.target}.csv`, movesCsv(m), 'text/csv'); }
+}
+function onPanelChange(ev) {
+  const el = ev.target;
+  if (el.dataset.p) {
+    const v = el.type === 'checkbox' ? el.checked : el.value;
+    if (el.dataset.p.startsWith('passive.')) settings.prefs.passive[el.dataset.p.split('.')[1]] = v;
+    else settings.prefs[el.dataset.p] = v;
+    if (el.dataset.p === 'presenter' && v) setPanel(false);
+    return commit();
+  }
+  const card = el.closest('[data-id]'), f = el.dataset.f;
+  const rule = card && settings.rules.find(r => r.id === card.dataset.id);
+  if (!rule || !f) return;
+  let v = el.type === 'checkbox' ? el.checked : el.value;
+  if (f === 'threshold' || f === 'minWeight') { v = Number(v); if (!Number.isFinite(v) || v < 0) { el.value = rule[f]; return; } }
+  if (f === 'op' && (rule.name === PALETTE[rule.op].label || PRESETS.some(p => p.name === rule.name))) rule.name = PALETTE[v].label + (['new', 'exit'].includes(v) ? '' : ` >${rule.threshold}%`);
+  if (f === 'color') v = safeColor(v);
+  rule[f] = v;
+  Object.assign(rule, makeRule(rule));
+  commit();
+}
+
+function slug(s) { return String(s || 'stock').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '').slice(0, 40); }
+function download(name, text, type) {
+  const url = URL.createObjectURL(new Blob([text], { type }));
+  const a = document.createElement('a'); a.href = url; a.download = name; a.setAttribute('data-mmr', 'dl');
+  document.body.appendChild(a); a.click(); a.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 2000);
+}
+function importRules() {
+  const input = document.createElement('input'); input.type = 'file'; input.accept = '.json,application/json';
+  input.onchange = async () => {
+    const file = input.files && input.files[0]; if (!file) return;
+    try {
+      const data = JSON.parse(await file.text());
+      const incoming = Array.isArray(data) ? migrateLegacy(data) : normalize(data);
+      if (!incoming.rules.length) throw Error('no rules');
+      const replace = confirm(`Import ${incoming.rules.length} rule(s).\nOK = replace your rules and display settings.\nCancel = add them to your current rules.`);
+      if (replace) settings = incoming; else settings.rules.push(...incoming.rules.map(r => makeRule(Object.assign({}, r, { id: null }))));
+      commit();
+    } catch (e) { alert('That file is not an MMR rules export.'); }
+  };
+  input.click();
+}
+
+function movesExport() {
+  if (!fundModel || !statusCounts || !statusCounts.base) { alert('The holdings table has not loaded yet.'); return null; }
+  const L = statusCounts.target, P = statusCounts.base;
+  const moves = rowData.filter(rd => !rd.passive && rd.latestCmp && !['none', 'hold'].includes(rd.latestCmp.status)).map(rd => {
+    const c = rd.latestCmp;
+    return { fund: rd.name, manager: rd.manager, status: statusInfo(c.status).label, shares: c.cur || 0, sharesBefore: c.prev || 0,
+             change: c.delta, changePct: c.pct === null ? null : Math.round(c.pct * 10) / 10,
+             aumCr: rd.aumCr, weightPct: rd.weight, valueCr: rd.aumCr !== null && rd.weight !== null ? Math.round(rd.aumCr * rd.weight) / 100 : null,
+             rules: (rd.hits || []).map(h => h.rule.name) };
+  }).sort((a, b) => Math.abs(b.change) - Math.abs(a.change));
+  return { app: 'mmr-rupeevest-toolkit', kind: 'stock-moves', version: 1, stock: stock.name, asOn: stock.asOn, target: L.month, base: P.month,
+           generatedAt: new Date().toISOString(), source: location.href,
+           counts: { bought: statusCounts.increase, sold: statusCounts.decrease, new: statusCounts.new, exit: statusCounts.exit, hold: statusCounts.hold, passiveIgnored: statusCounts.passive },
+           palette: Object.fromEntries(OPS.map(o => [PALETTE[o].label, PALETTE[o].color])), moves };
+}
+function movesCsv(m) {
+  const cols = ['fund', 'manager', 'status', 'shares', 'sharesBefore', 'change', 'changePct', 'aumCr', 'weightPct', 'valueCr'];
+  const q = v => v === null || v === undefined ? '' : /[",\n]/.test(String(v)) ? '"' + String(v).replace(/"/g, '""') + '"' : String(v);
+  return [`# ${m.stock} · ${m.target} vs ${m.base}`, cols.join(','), ...m.moves.map(r => cols.map(c => q(r[c])).join(','))].join('\n');
+}
+
+// ---------------------------------------------------------------------------------------------
+// Keyboard, menu, sync, observer
+// ---------------------------------------------------------------------------------------------
+function togglePref(k) { settings.prefs[k] = !settings.prefs[k]; commit(); }
+document.addEventListener('keydown', ev => {
+  if (ev.key === 'Escape') { if (pinned) hidePopup(true); else if (panelOpen) setPanel(false); return; }
+  if (!(ev.altKey && ev.shiftKey) || ev.ctrlKey || ev.metaKey) return;
+  const tag = (ev.target && ev.target.tagName) || '';
+  if (/INPUT|TEXTAREA|SELECT/.test(tag)) return;
+  const map = { KeyR: () => setPanel(!panelOpen), KeyP: () => togglePref('presenter'), KeyF: () => togglePref('focus'), KeyH: () => togglePref('highlights') };
+  if (map[ev.code]) { ev.preventDefault(); map[ev.code](); }
+}, true);
+document.addEventListener('click', ev => {
+  const b = ev.target.closest && ev.target.closest('#mmr-scoreboard button[data-act]');
+  if (!b) return;
+  if (b.dataset.act === 'panel') setPanel(!panelOpen); else togglePref(b.dataset.act);
+});
+
+if (typeof GM_registerMenuCommand === 'function') {
+  GM_registerMenuCommand('Rules & display', () => setPanel(true));
+  GM_registerMenuCommand('Presenter mode on/off', () => togglePref('presenter'));
+  GM_registerMenuCommand('Export rules', () => { setPanel(true); panel.querySelector('[data-act=export]').click(); });
+}
+if (typeof GM_addValueChangeListener === 'function') {
+  GM_addValueChangeListener(KEY, (k, oldV, newV, remote) => { if (remote) { settings = loadSettings(); scan(); if (panelOpen) renderPanel(); } });
+} else {
+  addEventListener('storage', e => { if (e.key === KEY) { settings = loadSettings(); scan(); if (panelOpen) renderPanel(); } });
+}
+
+function relevant(mutations) {
+  return mutations.some(m => {
+    if (isOwn(m.target)) return false;
+    const nodes = [...m.addedNodes, ...m.removedNodes];
+    if (nodes.length && nodes.every(n => n.nodeType === 1 ? n.hasAttribute('data-mmr') : isOwn(n.parentNode) )) return false;
+    return true;
+  });
+}
+function schedule() { clearTimeout(scanTimer); scanTimer = setTimeout(scan, 160); }
+new MutationObserver(ms => { if (relevant(ms)) schedule(); }).observe(document.body, { childList: true, subtree: true, characterData: true });
+[250, 900, 2000].forEach(t => setTimeout(scan, t));
+
+// For tests and the console: window.MMRToolkit (page-visible only when not sandboxed).
+const api = { version: VERSION, scan, settings: () => JSON.parse(JSON.stringify(settings)), stats: () => ({ scans: scanCount, lastScanMs, highlighted: lastHighlighted, counts: statusCounts && Object.fromEntries(Object.entries(statusCounts).filter(([k]) => !['target', 'base'].includes(k))), rules: Object.fromEntries([...ruleStats].map(([id, s]) => [id, s.count])) }), movesExport, setPanel, togglePref };
+try { (typeof unsafeWindow !== 'undefined' ? unsafeWindow : window).MMRToolkit = api; } catch (e) { window.MMRToolkit = api; }
+console.info(`[MMR] RupeeVest toolkit v${VERSION} loaded (${hasGM ? 'Tampermonkey storage' : 'site storage'}).`);
+})();

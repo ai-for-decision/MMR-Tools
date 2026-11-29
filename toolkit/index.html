@@ -1,0 +1,65 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>RupeeVest toolkit · MMR monthly tools</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='14' fill='%23070b0a'/%3E%3Ctext x='32' y='43' font-family='Arial' font-weight='700' font-size='30' text-anchor='middle' fill='%23edf2ec'%3EM%3Ctspan fill='%23b5e000'%3ER%3C/tspan%3E%3C/text%3E%3C/svg%3E">
+<link rel="stylesheet" href="../assets/site.css">
+</head><body>
+<div class="wrap">
+<header class="site"><a class="brand" href="../"><b>MM<span>R</span></b><span><small>Mutual Fund &amp; Market Review</small>Monthly tools</span></a>
+<nav><a href="../">Home</a><a href="../editor/">Editor</a><a href="./" aria-current="page">RupeeVest toolkit</a></nav></header>
+
+<h1>RupeeVest toolkit: <em>see the month's moves at a glance.</em></h1>
+<p class="lead">A Tampermonkey script for RupeeVest's stock-level “Mutual Fund Holdings” pages. It highlights funds that bought, sold, entered or exited a stock; shows each change in a hover popup; and makes it all readable on camera.</p>
+<a class="btn lime" href="mmr-rupeevest-toolkit.user.js">Install the script</a>
+<span style="color:var(--muted);font-size:13px;margin-left:10px">Tampermonkey opens an install screen. It updates itself from this site.</span>
+
+<h2>What it looks like</h2>
+<p>An illustration with made-up rows: the scoreboard, a highlighted row and the badges.</p>
+<div class="demo" role="img" aria-label="Illustration of the scoreboard and highlighted rows">
+<div class="sb"><b style="font-size:13px;margin-right:6px">Example Stock Ltd.</b><span style="color:#a7b3ae;font-weight:500">All moves</span>
+<span class="pill" style="--c:var(--bought)">▲ BOUGHT <b>75</b></span><span class="pill" style="--c:var(--sold)">▼ SOLD <b>41</b></span><span class="pill" style="--c:var(--new)">✚ NEW <b>14</b></span><span class="pill" style="--c:var(--exit)">✖ EXIT <b>12</b></span>
+<span style="color:#a7b3ae;font-weight:500;margin-left:6px">Highlighted</span><span class="pill" style="--c:var(--bought)">Bought &gt;20% <b>31</b></span><span class="pill" style="--c:var(--exit)">Exits <b>12</b></span></div>
+<table><thead><tr><th>Fund Name</th><th>Fund Manager</th><th>Oct-26 Shares</th><th>Sep-26 Shares</th></tr></thead><tbody>
+<tr class="hl" style="--c:var(--new)"><td>Example Flexi Cap Fund</td><td>A. Manager</td><td class="cell">2,13,175<span class="badge" style="--c:var(--new)">✚ NEW</span></td><td>0</td></tr>
+<tr><td>Example Large Cap Fund</td><td>B. Manager</td><td>7,32,98,808</td><td>7,22,34,551</td></tr>
+<tr class="hl" style="--c:var(--bought)"><td>Example Value Fund</td><td>C. Manager</td><td class="cell">26,646<span class="badge" style="--c:var(--bought)">▲ 37%</span></td><td>19,486</td></tr>
+<tr class="hl" style="--c:var(--exit)"><td>Example Sector Fund</td><td>D. Manager</td><td class="cell">0<span class="badge" style="--c:var(--exit)">✖ EXIT</span></td><td>1,33,903</td></tr>
+</tbody></table></div>
+
+<h2>Install in Brave (or Chrome)</h2>
+<p>About two minutes, once.</p>
+<ol class="steps">
+<li><b>Get Tampermonkey</b>Install it from the Chrome Web Store (works in Brave).</li>
+<li><b>Allow user scripts</b>Open <code>brave://extensions</code> → Tampermonkey → <i>Details</i>, and turn on <i>Allow User Scripts</i> (or <i>Developer mode</i> on older versions).</li>
+<li><b>Switch off the old scripts</b>In the Tampermonkey dashboard, turn off “Rule Highlighter v1.3” and “MoM Hover v1.2”. This script replaces both.</li>
+<li><b>Install</b>Click <a href="mmr-rupeevest-toolkit.user.js">Install the script</a>, then <i>Install</i>. Open any stock page, e.g. <a href="https://www.rupeevest.com/Mutual-Fund-Holdings/132174">ICICI Bank</a>. Your old rules are copied over automatically.</li>
+</ol>
+
+<div class="note"><b>Your rules survive closing Brave.</b> They're kept in Tampermonkey's own storage, not the website's, so “clear site data on exit” and Shields don't remove them. Export a backup now and then from the panel. To share rules across computers, turn on sync in Tampermonkey's settings, or use Export / Import.</div>
+
+<h2>Using it</h2>
+<table>
+<tr><th style="width:34%">Do this</th><th>How</th></tr>
+<tr><td>Open the rules panel</td><td>The <b>MMR · n highlighted</b> button (bottom right), or <kbd>Alt</kbd>+<kbd>Shift</kbd>+<kbd>R</kbd></td></tr>
+<tr><td>Add a rule</td><td>One click: Bought &gt;20%, Sold &gt;20%, New entries, Exits, Big move &gt;50%. Each compares the <b>latest month with the month before</b>, so it keeps working every month. Use ✎ for other months, thresholds, fund-name filters or a minimum % of AUM.</td></tr>
+<tr><td>See one fund's change</td><td>Hover a share cell: shares, change, holding value, % of AUM, manager and a 4-month trend. <b>Click to pin</b> it while you talk; <kbd>Esc</kbd> closes it.</td></tr>
+<tr><td>Record</td><td><b>Presenter mode</b> <kbd>Alt</kbd>+<kbd>Shift</kbd>+<kbd>P</kbd>: bigger popups, badges and scoreboard, and the controls fade.</td></tr>
+<tr><td>Show only the interesting rows</td><td><kbd>Alt</kbd>+<kbd>Shift</kbd>+<kbd>F</kbd></td></tr>
+<tr><td>Turn highlights on/off</td><td><kbd>Alt</kbd>+<kbd>Shift</kbd>+<kbd>H</kbd></td></tr>
+<tr><td>Use the moves in a thumbnail</td><td>Panel → <b>Download moves (JSON)</b>, then in the <a href="../editor/">editor</a>'s YouTube tab → <i>Load RupeeVest moves</i>.</td></tr>
+</table>
+
+<h2>How the numbers are worked out</h2>
+<p>Each one has a single definition, so the highlights, popups and scoreboard always agree.</p>
+<table>
+<tr><th style="width:30%">Label</th><th>Meaning (target month vs the month before)</th></tr>
+<tr><td style="color:var(--bought)">▲ BOUGHT</td><td>Shares up by 5% or more</td></tr>
+<tr><td style="color:var(--sold)">▼ SOLD</td><td>Shares down by 5% or more, but still held</td></tr>
+<tr><td style="color:var(--new)">✚ NEW</td><td>Held none before. Also when last month's holding was under 1% of this month's: shown as “new from negligible”, never as a 6-digit %</td></tr>
+<tr><td style="color:var(--exit)">✖ EXIT</td><td>Holds none now, or under 1% of last month</td></tr>
+<tr><td>Passive funds</td><td>Index funds, ETFs, fund-of-funds and arbitrage funds are left out by default: their share changes are money flows, not manager decisions. You can change the word list in the panel.</td></tr>
+</table>
+
+<footer><span><a href="../">← All MMR tools</a></span><span>Version 2.0 · <a href="mmr-rupeevest-toolkit.user.js">script source</a></span></footer>
+</div>
+</body></html>
