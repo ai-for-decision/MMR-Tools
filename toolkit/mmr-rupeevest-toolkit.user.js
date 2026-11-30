@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         MMR RupeeVest Toolkit (rule highlights + MoM hover)
 // @namespace    https://www.rupeevest.com/
-// @version      2.0.1
+// @version      2.1.0
 // @homepageURL  https://ai-for-decision.github.io/MMR-Tools/toolkit/
 // @updateURL    https://ai-for-decision.github.io/MMR-Tools/toolkit/mmr-rupeevest-toolkit.user.js
 // @downloadURL  https://ai-for-decision.github.io/MMR-Tools/toolkit/mmr-rupeevest-toolkit.user.js
@@ -19,7 +19,7 @@
 (function () {
 'use strict';
 
-const VERSION = '2.0.1';
+const VERSION = '2.1.0';
 const KEY = 'mmr_rv_toolkit_v2';
 const LEGACY_KEY = 'rv_mmr_stock_holdings_rules_v1';
 const MONTHS = ['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'];
@@ -44,7 +44,10 @@ const PRESETS = [
   { op: 'exit', name: 'Exits' },
   { op: 'either', threshold: 50, name: 'Big move >50%' },
 ];
-const PASSIVE_TERMS = 'Index, ETF, Exchange Traded, FOF, Fund of Fund, Arbitrage';
+const PASSIVE_TERMS = 'Index, ETF, Exchange Traded, FOF, Fund of Fund, Arbitrage, Nifty, Sensex, BeES';
+const OLD_PASSIVE_TERMS = ['Index, ETF, Exchange Traded, FOF, Fund of Fund, Arbitrage'];
+const IS_MAC = /Mac|iPhone|iPad/.test(navigator.platform || navigator.userAgent);
+const MOD = IS_MAC ? '⌥ Option' : 'Alt';
 
 // ---------------------------------------------------------------------------------------------
 // Settings: Tampermonkey storage first (kept when Brave clears site data on exit), mirrored to
@@ -78,12 +81,13 @@ function makeRule(p = {}) {
 function defaultPrefs() {
   return { highlights: true, hover: true, badges: 'matched', rowTint: true, scoreboard: true, focus: false,
            presenter: false, fixedColors: true, numbers: 'indian', hoverDelay: 120,
-           passive: { enabled: true, terms: PASSIVE_TERMS } };
+           passive: { enabled: true, hide: true, terms: PASSIVE_TERMS } };
 }
 
 function normalize(obj) {
   const prefs = Object.assign(defaultPrefs(), obj && obj.prefs);
-  prefs.passive = Object.assign({ enabled: true, terms: PASSIVE_TERMS }, obj && obj.prefs && obj.prefs.passive);
+  prefs.passive = Object.assign({ enabled: true, hide: true, terms: PASSIVE_TERMS }, obj && obj.prefs && obj.prefs.passive);
+  if (OLD_PASSIVE_TERMS.includes(prefs.passive.terms)) prefs.passive.terms = PASSIVE_TERMS; // untouched old default: upgrade
   if (!['matched', 'all', 'off'].includes(prefs.badges)) prefs.badges = 'matched';
   if (!['indian', 'intl'].includes(prefs.numbers)) prefs.numbers = 'indian';
   prefs.hoverDelay = clampNum(prefs.hoverDelay, 0, 2000, 120);
@@ -372,7 +376,8 @@ html.mmr-presenter #mmr-toggle:hover{opacity:1}
 #mmr-panel label.f{display:flex;flex-direction:column;gap:3px;color:#A7B3AE;font-size:10.5px}
 #mmr-panel input[type=text],#mmr-panel input[type=number],#mmr-panel select{width:100%;background:#0d1210;color:#EDF2EC;border:1px solid #3a4a42;border-radius:6px;padding:6px 7px;font:12px -apple-system,BlinkMacSystemFont,Segoe UI,Roboto,Arial,sans-serif}
 #mmr-panel input[type=color]{width:100%;height:29px;padding:2px;border:1px solid #3a4a42;border-radius:6px;background:#0d1210}
-#mmr-panel input[type=checkbox]{accent-color:#39C98A;margin:0}
+#mmr-panel input[type=checkbox]{accent-color:#39C98A;margin:0;width:15px;height:15px;flex:none}
+#mmr-panel input:disabled{opacity:.45}
 #mmr-panel .mmr-opts{display:grid;grid-template-columns:1fr 1fr;gap:6px 12px}
 #mmr-panel .mmr-opts label{display:flex;align-items:center;gap:6px;font-size:11.5px}
 #mmr-panel .mmr-btn{border:1px solid #3b5048;border-radius:7px;background:#1a2621;color:#EDF2EC;padding:7px 10px;font:650 11.5px -apple-system,BlinkMacSystemFont,Segoe UI,Roboto,Arial,sans-serif;cursor:pointer}
@@ -380,6 +385,8 @@ html.mmr-presenter #mmr-toggle:hover{opacity:1}
 #mmr-panel .mmr-row-btns{display:flex;flex-wrap:wrap;gap:6px}
 #mmr-panel .mmr-note{color:#A7B3AE;font-size:10.5px;margin-top:7px}
 #mmr-panel kbd{background:#0d1210;border:1px solid #3a4a42;border-radius:4px;padding:0 4px;font-size:10px}
+#mmr-toast{position:fixed;left:50%;bottom:28px;transform:translate(-50%,20px);z-index:2147483647;background:#101614;color:#EDF2EC;border:1px solid #B5E000;border-radius:999px;padding:8px 16px;font:650 13px -apple-system,BlinkMacSystemFont,Segoe UI,Roboto,Arial,sans-serif;box-shadow:0 8px 24px rgba(0,0,0,.35);opacity:0;pointer-events:none;transition:opacity .15s,transform .15s}
+#mmr-toast.show{opacity:1;transform:translate(-50%,0)}
 #mmr-popup{position:fixed;z-index:2147483647;display:none;min-width:230px;max-width:320px;padding:11px 13px 10px;background:rgba(14,19,17,.97);color:#F2F5F3;border:1px solid var(--mmr-c,#3a4a42);border-radius:10px;box-shadow:0 10px 30px rgba(0,0,0,.4);font:12.5px/1.4 -apple-system,BlinkMacSystemFont,Segoe UI,Roboto,Arial,sans-serif;pointer-events:none;font-variant-numeric:tabular-nums}
 #mmr-popup.pinned{pointer-events:auto}
 html.mmr-presenter #mmr-popup{font-size:15.5px;min-width:290px;max-width:390px;padding:14px 16px 12px}
@@ -494,7 +501,7 @@ function scan() {
     } else if (prefs.badges === 'all' && rd.latestCmp && !['none', 'hold'].includes(rd.latestCmp.status)) {
       addBadge(rd.cells[L.shareCol], rd.latestCmp, statusInfo(rd.latestCmp.status).color);
     }
-    if (prefs.focus && !hits.length) rd.row.classList.add('mmr-hide');
+    if ((prefs.focus && !hits.length) || (rd.passive && prefs.passive.hide)) rd.row.classList.add('mmr-hide');
   });
   lastHighlighted = highlighted;
   renderScoreboard();
@@ -539,12 +546,12 @@ function renderScoreboard() {
     const st = ruleStats.get(r.id);
     return `<span class="mmr-pill" style="--mmr-c:${ruleColor(r)}"><i class="mmr-dot"></i>${esc(r.name)} <b>${st && st.ok ? st.count : '–'}</b></span>`;
   }).join('');
-  sb.innerHTML = `<div class="mmr-sb-title">${esc(stock.name || 'Stock')}<small>${esc(sc.target.month)} vs ${esc(sc.base.month)} · ${rowData.length - sc.passive} active funds${sc.passive ? ` · ${sc.passive} passive ignored` : ''}</small></div>`
+  sb.innerHTML = `<div class="mmr-sb-title">${esc(stock.name || 'Stock')}<small>${esc(sc.target.month)} vs ${esc(sc.base.month)} · ${rowData.length - sc.passive} active funds${sc.passive ? ` · ${sc.passive} passive ${settings.prefs.passive.hide ? 'hidden' : 'not counted'}` : ''}</small></div>`
     + `<span class="mmr-muted" title="Every active fund: shares up or down ${MOVE_PCT}% or more">All moves</span>`
     + pill('increase', sc.increase, `Shares up ${MOVE_PCT}% or more`) + pill('decrease', sc.decrease, `Shares down ${MOVE_PCT}% or more (not exits)`)
     + pill('new', sc.new) + pill('exit', sc.exit) + `<span class="mmr-sep"></span>` + (legend ? `<span class="mmr-muted">Highlighted</span>` + legend : '')
     + (total ? `<span class="mmr-sep"></span>${total}` : '')
-    + `<span class="mmr-sb-actions"><button type="button" data-act="focus" aria-pressed="${settings.prefs.focus}" title="Alt+Shift+F">Only highlighted</button><button type="button" data-act="presenter" aria-pressed="${settings.prefs.presenter}" title="Alt+Shift+P">Presenter</button><button type="button" data-act="panel" title="Alt+Shift+R">Rules</button></span>`;
+    + `<span class="mmr-sb-actions"><button type="button" data-act="passive" aria-pressed="${settings.prefs.passive.enabled && settings.prefs.passive.hide}" title="Hide index funds, ETFs and other passive funds">Hide passive</button><button type="button" data-act="focus" aria-pressed="${settings.prefs.focus}" title="${MOD}+Shift+F">Only highlighted</button><button type="button" data-act="highlights" aria-pressed="${settings.prefs.highlights}" title="${MOD}+Shift+H">Highlights</button><button type="button" data-act="presenter" aria-pressed="${settings.prefs.presenter}" title="${MOD}+Shift+P">Presenter</button><button type="button" data-act="panel" title="${MOD}+Shift+R">Rules</button></span>`;
 }
 
 // ---------------------------------------------------------------------------------------------
@@ -671,7 +678,7 @@ addEventListener('resize', () => { if (activeCell) place(activeCell); });
 // ---------------------------------------------------------------------------------------------
 // Panel (rules editor)
 // ---------------------------------------------------------------------------------------------
-let panel = null, toggle = null, panelOpen = false;
+let panel = null, toggle = null, panelOpen = false, termsTimer = null;
 const expanded = new Set();
 
 function ensureUI() {
@@ -689,6 +696,11 @@ function ensureUI() {
     panel.setAttribute('aria-label', 'MMR highlight rules');
     panel.addEventListener('click', onPanelClick);
     panel.addEventListener('change', onPanelChange);
+    panel.addEventListener('input', ev => { // apply the passive word list as you type
+      if (ev.target.dataset.p !== 'passive.terms') return;
+      clearTimeout(termsTimer);
+      termsTimer = setTimeout(() => { settings.prefs.passive.terms = ev.target.value; saveSettings(); scan(); }, 350);
+    });
     document.body.appendChild(panel);
     if (panelOpen) renderPanel();
   }
@@ -761,8 +773,9 @@ ${chk('focus', 'Only highlighted rows')}
 <label>Badges <select data-p="badges" style="width:auto"><option value="matched"${p.badges === 'matched' ? ' selected' : ''}>on highlighted rows</option><option value="all"${p.badges === 'all' ? ' selected' : ''}>on every change</option><option value="off"${p.badges === 'off' ? ' selected' : ''}>off</option></select></label>
 <label>Numbers <select data-p="numbers" style="width:auto"><option value="indian"${p.numbers === 'indian' ? ' selected' : ''}>Lakh / crore</option><option value="intl"${p.numbers === 'intl' ? ' selected' : ''}>K / M / B</option></select></label>
 </div>
-<label class="f" style="margin-top:9px"><span><input type="checkbox" data-p="passive.enabled"${p.passive.enabled ? ' checked' : ''}> Ignore passive funds whose names contain</span><input type="text" data-p="passive.terms" value="${esc(p.passive.terms)}"></label>
-<div class="mmr-note">Shortcuts: <kbd>Alt</kbd>+<kbd>Shift</kbd>+<kbd>R</kbd> rules · <kbd>P</kbd> presenter · <kbd>F</kbd> only highlighted · <kbd>H</kbd> highlights on/off. Click a share cell to pin its popup.</div></section>
+<div class="mmr-opts" style="margin-top:9px"><label><input type="checkbox" data-p="passive.enabled"${p.passive.enabled ? ' checked' : ''}> Ignore passive funds</label><label><input type="checkbox" data-p="passive.hide"${p.passive.hide ? ' checked' : ''}${p.passive.enabled ? '' : ' disabled'}> …and hide their rows</label></div>
+<label class="f" style="margin-top:6px">Passive if the fund name contains (comma-separated)<input type="text" data-p="passive.terms" value="${esc(p.passive.terms)}"></label>
+<div class="mmr-note">Shortcuts: <kbd>${MOD}</kbd>+<kbd>Shift</kbd>+<kbd>R</kbd> rules · <kbd>P</kbd> presenter · <kbd>F</kbd> only highlighted · <kbd>H</kbd> highlights on/off. They work anywhere on the page, even in the search box. Click a share cell to pin its popup.</div></section>
 <section><h3>Backup & export</h3><div class="mmr-row-btns">
 <button type="button" class="mmr-btn" data-act="export">Export rules</button><button type="button" class="mmr-btn" data-act="import">Import rules</button>
 <button type="button" class="mmr-btn primary" data-act="moves-json" title="For the MMR thumbnail editor and on-screen cards">Download moves (JSON)</button><button type="button" class="mmr-btn" data-act="moves-csv">Moves (CSV)</button></div>
@@ -803,6 +816,7 @@ function onPanelChange(ev) {
     if (el.dataset.p.startsWith('passive.')) settings.prefs.passive[el.dataset.p.split('.')[1]] = v;
     else settings.prefs[el.dataset.p] = v;
     if (el.dataset.p === 'presenter' && v) setPanel(false);
+    if (el.dataset.p === 'passive.terms') { clearTimeout(termsTimer); saveSettings(); scan(); return; }
     return commit();
   }
   const card = el.closest('[data-id]'), f = el.dataset.f;
@@ -868,15 +882,29 @@ function togglePref(k) { settings.prefs[k] = !settings.prefs[k]; commit(); }
 document.addEventListener('keydown', ev => {
   if (ev.key === 'Escape') { if (pinned) hidePopup(true); else if (panelOpen) setPanel(false); return; }
   if (!(ev.altKey && ev.shiftKey) || ev.ctrlKey || ev.metaKey) return;
-  const tag = (ev.target && ev.target.tagName) || '';
-  if (/INPUT|TEXTAREA|SELECT/.test(tag)) return;
-  const map = { KeyR: () => setPanel(!panelOpen), KeyP: () => togglePref('presenter'), KeyF: () => togglePref('focus'), KeyH: () => togglePref('highlights') };
-  if (map[ev.code]) { ev.preventDefault(); map[ev.code](); }
+  // ev.code is the physical key (works with Option on a Mac, where ev.key is a symbol like ∏); ev.key covers other layouts.
+  const letter = /^Key[A-Z]$/.test(ev.code || '') ? ev.code.slice(3) : String(ev.key || '').toUpperCase();
+  const map = { R: () => { setPanel(!panelOpen); toast(panelOpen ? 'Rules panel open' : 'Rules panel closed'); },
+                P: () => { togglePref('presenter'); toast('Presenter mode ' + (settings.prefs.presenter ? 'on' : 'off')); },
+                F: () => { togglePref('focus'); toast(settings.prefs.focus ? 'Showing only highlighted funds' : 'Showing all funds'); },
+                H: () => { togglePref('highlights'); toast('Highlights ' + (settings.prefs.highlights ? 'on' : 'off')); } };
+  if (!map[letter]) return;
+  ev.preventDefault(); ev.stopPropagation(); // never type ∏ / ‰ into the site's search box
+  map[letter]();
 }, true);
+let toastTimer = null;
+function toast(text) {
+  let t = document.getElementById('mmr-toast');
+  if (!t) { t = document.createElement('div'); t.id = 'mmr-toast'; t.setAttribute('data-mmr', 'toast'); t.setAttribute('role', 'status'); document.body.appendChild(t); }
+  t.textContent = text; t.classList.add('show');
+  clearTimeout(toastTimer); toastTimer = setTimeout(() => t.classList.remove('show'), 1400);
+}
 document.addEventListener('click', ev => {
   const b = ev.target.closest && ev.target.closest('#mmr-scoreboard button[data-act]');
   if (!b) return;
-  if (b.dataset.act === 'panel') setPanel(!panelOpen); else togglePref(b.dataset.act);
+  if (b.dataset.act === 'panel') setPanel(!panelOpen);
+  else if (b.dataset.act === 'passive') { const p = settings.prefs.passive, on = !(p.enabled && p.hide); p.enabled = on || p.enabled; p.hide = on; commit(); toast(on ? 'Passive funds hidden' : 'Passive funds shown'); }
+  else togglePref(b.dataset.act);
 });
 
 if (typeof GM_registerMenuCommand === 'function') {

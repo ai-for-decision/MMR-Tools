@@ -72,7 +72,7 @@ async function reference(page, passiveTerms) {
 
 (async () => {
   const browser = await chromium.launch();
-  const PASSIVE = ['index', 'etf', 'exchange traded', 'fof', 'fund of fund', 'arbitrage'];
+  const PASSIVE = ['index', 'etf', 'exchange traded', 'fof', 'fund of fund', 'arbitrage', 'nifty', 'sensex', 'bees'];
 
   console.log('1. First run on the real ICICI Bank page (starter rules)');
   let { ctx, page, errors } = await openPage(browser);
@@ -235,7 +235,45 @@ async function reference(page, passiveTerms) {
   check('no page errors in presenter/focus', errors.length === 0, errors.join(' | '));
   await ctx.close();
 
-  console.log('6. Without Tampermonkey storage (fallback)');
+  console.log('6. Shortcuts anywhere, passive funds hidden (reported 2026-11-30)');
+  ({ ctx, page, errors } = await openPage(browser));
+  const searchBox = page.locator('#stock_ret_data_filter input');
+  await searchBox.click();
+  for (const [k, prop] of [['P', 'presenter'], ['F', 'focus'], ['H', 'highlights']]) {
+    const before = (await page.evaluate(() => window.MMRToolkit.settings())).prefs[prop];
+    await page.keyboard.press('Alt+Shift+Key' + k); await page.waitForTimeout(250);
+    const after = (await page.evaluate(() => window.MMRToolkit.settings())).prefs[prop];
+    check(`Alt/Option+Shift+${k} works with the cursor in the site's search box`, after === !before, `${before} → ${after}`);
+    await page.keyboard.press('Alt+Shift+Key' + k); await page.waitForTimeout(250);
+  }
+  check('…and types nothing into the search box', (await searchBox.inputValue()) === '');
+  await page.keyboard.press('Alt+Shift+KeyR'); await page.waitForTimeout(250);
+  check('Alt/Option+Shift+R opens the rules panel and a confirmation appears', await page.evaluate(() => document.getElementById('mmr-panel').classList.contains('open') && /Rules panel open/.test(document.getElementById('mmr-toast').textContent)));
+  const visPassive = () => page.evaluate(() => [...document.querySelectorAll('#stock_ret_data tbody tr:not(.mmr-hide) td:first-child')].filter(t => /\bETF\b|index fund/i.test(t.textContent)).length);
+  check(`passive funds are hidden from the table by default (${ref.passive} rows)`, await visPassive() === 0 && await page.evaluate(() => document.querySelectorAll('#stock_ret_data tr.mmr-hide').length) >= ref.passive);
+  await page.locator('#mmr-panel input[data-p="passive.enabled"]').click(); await page.waitForTimeout(400);
+  check('unticking "Ignore passive funds" brings them back and counts them', await visPassive() > 0 && (await page.evaluate(() => window.MMRToolkit.stats())).counts.passive === 0);
+  await page.locator('#mmr-panel input[data-p="passive.enabled"]').click(); await page.waitForTimeout(400);
+  await page.locator('#mmr-panel input[data-p="passive.hide"]').click(); await page.waitForTimeout(400);
+  check('"…and hide their rows" off: still ignored in counts, but visible', await visPassive() > 0 && (await page.evaluate(() => window.MMRToolkit.stats())).counts.passive === ref.passive);
+  await page.locator('#mmr-panel input[data-p="passive.hide"]').click(); await page.waitForTimeout(300);
+  const termsBox = page.locator('#mmr-panel input[data-p="passive.terms"]');
+  await termsBox.click(); await termsBox.press('End'); await termsBox.type(', Quant');
+  await page.waitForTimeout(700);
+  const quantHidden = await page.evaluate(() => [...document.querySelectorAll('#stock_ret_data tr.mmr-hide td:first-child')].some(t => /^Quant /.test(t.textContent.trim())));
+  check('editing the word list applies while typing (no need to click away)', quantHidden && await termsBox.evaluate(e => document.activeElement === e));
+  await page.evaluate(() => document.querySelector('#mmr-panel').classList.remove('open'));
+  await page.click('#mmr-scoreboard [data-act=passive]'); await page.waitForTimeout(300);
+  check('scoreboard "Hide passive" button shows them again', await visPassive() > 0);
+  check('no page errors', errors.length === 0, errors.join(' | '));
+  await ctx.close();
+  gm.store = { mmr_rv_toolkit_v2: JSON.stringify({ version: 2, rules: [], prefs: { passive: { enabled: true, terms: 'Index, ETF, Exchange Traded, FOF, Fund of Fund, Arbitrage' } } }) };
+  ({ ctx, page, errors } = await openPage(browser));
+  const up = (await page.evaluate(() => window.MMRToolkit.settings())).prefs.passive;
+  check('an untouched old word list is upgraded (adds Nifty, Sensex, BeES)', /Nifty, Sensex, BeES/.test(up.terms) && up.hide === true, JSON.stringify(up));
+  await ctx.close();
+
+  console.log('7. Without Tampermonkey storage (fallback)');
   gm.store = {};
   ({ ctx, page, errors } = await openPage(browser, { useGM: false }));
   await page.click('#mmr-toggle');
