@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         MMR RupeeVest Toolkit (rule highlights + MoM hover)
 // @namespace    https://www.rupeevest.com/
-// @version      2.2.0
+// @version      2.3.0
 // @homepageURL  https://ai-for-decision.github.io/MMR-Tools/toolkit/
 // @updateURL    https://ai-for-decision.github.io/MMR-Tools/toolkit/mmr-rupeevest-toolkit.user.js
 // @downloadURL  https://ai-for-decision.github.io/MMR-Tools/toolkit/mmr-rupeevest-toolkit.user.js
@@ -19,7 +19,7 @@
 (function () {
 'use strict';
 
-const VERSION = '2.2.0';
+const VERSION = '2.3.0';
 const KEY = 'mmr_rv_toolkit_v2';
 const LEGACY_KEY = 'rv_mmr_stock_holdings_rules_v1';
 const MONTHS = ['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'];
@@ -266,8 +266,8 @@ function compare(rd, tg, bg) {
 }
 
 function termsOf(s) { return String(s || '').split(/[,;|]+/).map(t => t.trim().toLowerCase()).filter(Boolean); }
-// True when this fund is passive AND passive funds are hidden: then it is left out of rows, counts and highlights.
-function isPassive(rd) { return settings.prefs.hidePassive && termsOf(settings.prefs.passive.terms).some(t => rd.lower.includes(t)); }
+// A passive fund by name (index funds, ETFs…). When passive funds are hidden it is left out of rows, counts and highlights.
+function isPassiveName(rd) { return termsOf(settings.prefs.passive.terms).some(t => rd.lower.includes(t)); }
 
 function matches(rule, rd, cmp) {
   if (!rule.enabled || !cmp) return false;
@@ -458,11 +458,15 @@ function scan() {
 
   rowData = Array.from(fund.table.querySelectorAll('tbody tr'))
     .filter(r => r.children.length >= fund.width - 1 && !/no data available/i.test(r.textContent))
-    .map(r => { const rd = readRow(r, fund); rd.model = fund; rd.passive = isPassive(rd); return rd; });
+    .map(r => { const rd = readRow(r, fund); rd.model = fund; rd.passiveName = isPassiveName(rd); rd.passive = settings.prefs.hidePassive && rd.passiveName; return rd; });
 
-  // Scoreboard counts: latest vs previous month, every active (non-passive) fund.
+  // Scoreboard counts = exactly the rows on screen (latest vs previous month). One rule, whatever the switches:
+  // a row hidden by "Passive funds: Hidden" or "Rows: Highlighted only" (or by the site's own search) is not counted.
+  // allCounts keeps every non-passive fund regardless of "Highlighted only"; the moves download uses it.
   const L = fund.latest, P = resolve(fund, '@prev', L);
-  statusCounts = { increase: 0, decrease: 0, new: 0, exit: 0, hold: 0, passive: 0, target: L, base: P };
+  const zero = () => ({ increase: 0, decrease: 0, new: 0, exit: 0, hold: 0, none: 0 });
+  statusCounts = Object.assign(zero(), { passive: 0, notHighlighted: 0, shown: 0, shownPassive: 0, target: L, base: P });
+  allCounts = zero();
   ruleStats = new Map(settings.rules.map(r => {
     const tg = resolve(fund, r.target), bg = tg && resolve(fund, r.base, tg);
     return [r.id, { count: 0, tg, bg, ok: !!(tg && bg && tg !== bg) }];
@@ -470,8 +474,7 @@ function scan() {
   const prefs = settings.prefs;
   let highlighted = 0;
   rowData.forEach(rd => {
-    if (rd.passive) { statusCounts.passive++; }
-    else if (P) { const c = compare(rd, L, P); if (statusCounts[c.status] !== undefined) statusCounts[c.status]++; rd.latestCmp = c; }
+    rd.latestCmp = P ? compare(rd, L, P) : null;
     const hits = [];
     if (!rd.passive) settings.rules.forEach(rule => {
       const st = ruleStats.get(rule.id);
@@ -482,7 +485,16 @@ function scan() {
     rd.hits = hits;
     if (hits.length) highlighted++;
     // Row visibility is decided first and never depends on the Highlights switch.
-    if ((prefs.focus && !hits.length) || rd.passive) rd.row.classList.add('mmr-hide');
+    const hidden = rd.passive || (prefs.focus && !hits.length);
+    if (hidden) rd.row.classList.add('mmr-hide');
+    if (rd.passive) statusCounts.passive++;
+    else if (prefs.focus && !hits.length) statusCounts.notHighlighted++;
+    if (!rd.passive && rd.latestCmp) allCounts[rd.latestCmp.status]++;
+    if (!hidden) {
+      statusCounts.shown++;
+      if (rd.passiveName) statusCounts.shownPassive++;
+      if (rd.latestCmp) statusCounts[rd.latestCmp.status]++;
+    }
     if (!prefs.highlights) return;
     if (hits.length) {
       hits.sort((a, b) => SPECIFIC.indexOf(a.rule.op) - SPECIFIC.indexOf(b.rule.op));
@@ -520,7 +532,7 @@ function scan() {
   refreshPanelCounts();
   lastScanMs = performance.now() - t0;
 }
-let lastHighlighted = 0;
+let lastHighlighted = 0, allCounts = null;
 
 function addBadge(cell, cmp, color) {
   if (!cell) return;
@@ -579,8 +591,10 @@ function renderScoreboard() {
     const st = ruleStats.get(r.id);
     return `<span class="mmr-pill" style="--mmr-c:${ruleColor(r)}"><i class="mmr-dot"></i>${esc(r.name)} <b>${st && st.ok ? st.count : '–'}</b></span>`;
   }).join('');
-  sb.innerHTML = `<div class="mmr-sb-title">${esc(stock.name || 'Stock')}<small>${esc(sc.target.month)} vs ${esc(sc.base.month)} · ${rowData.length - sc.passive} active funds${sc.passive ? ` · ${sc.passive} passive hidden` : ''}</small></div>`
-    + `<span class="mmr-muted" title="Every active fund: shares up or down ${MOVE_PCT}% or more">All moves</span>`
+  const hiddenBits = [sc.passive ? `${sc.passive} passive hidden` : '', sc.notHighlighted ? `${sc.notHighlighted} not highlighted hidden` : ''].filter(Boolean);
+  const onScreen = `${sc.shown} fund${sc.shown === 1 ? '' : 's'} on screen${sc.shownPassive ? ` (incl. ${sc.shownPassive} passive)` : ''}`;
+  sb.innerHTML = `<div class="mmr-sb-title">${esc(stock.name || 'Stock')}<small>${esc(sc.target.month)} vs ${esc(sc.base.month)} · ${onScreen}${hiddenBits.length ? ' · ' + hiddenBits.join(' · ') : ''} · <span title="MMR RupeeVest toolkit version">v${VERSION}</span></small></div>`
+    + `<span class="mmr-muted" title="Counts the funds on screen: shares up or down ${MOVE_PCT}% or more">On screen</span>`
     + pill('increase', sc.increase, `Shares up ${MOVE_PCT}% or more`) + pill('decrease', sc.decrease, `Shares down ${MOVE_PCT}% or more (not exits)`)
     + pill('new', sc.new) + pill('exit', sc.exit) + `<span class="mmr-sep"></span>` + (legend ? `<span class="mmr-muted">Highlighted</span>` + legend : '')
     + (total ? `<span class="mmr-sep"></span>${total}` : '')
@@ -900,7 +914,7 @@ function movesExport() {
   }).sort((a, b) => Math.abs(b.change) - Math.abs(a.change));
   return { app: 'mmr-rupeevest-toolkit', kind: 'stock-moves', version: 1, stock: stock.name, asOn: stock.asOn, target: L.month, base: P.month,
            generatedAt: new Date().toISOString(), source: location.href,
-           counts: { bought: statusCounts.increase, sold: statusCounts.decrease, new: statusCounts.new, exit: statusCounts.exit, hold: statusCounts.hold, passiveIgnored: statusCounts.passive },
+           counts: { bought: allCounts.increase, sold: allCounts.decrease, new: allCounts.new, exit: allCounts.exit, hold: allCounts.hold, passiveIgnored: statusCounts.passive },
            palette: Object.fromEntries(OPS.map(o => [PALETTE[o].label, PALETTE[o].color])), moves };
 }
 function movesCsv(m) {

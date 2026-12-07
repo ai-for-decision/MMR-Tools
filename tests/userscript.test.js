@@ -291,6 +291,65 @@ async function reference(page, passiveTerms) {
   check('v2.1 "not counted but shown" opens as Passive funds: Hidden', upPrefs.hidePassive === true && await page.evaluate(() => [...document.querySelectorAll('#stock_ret_data tbody tr:not(.mmr-hide) td:first-child')].filter(t => /\bETF\b|index fund/i.test(t.textContent)).length === 0));
   await ctx.close();
 
+  console.log('6b. Counts are exactly the rows on screen, in every switch combination (reported 2026-12-08)');
+  gm.store = {};
+  ({ ctx, page, errors } = await openPage(browser));
+  // Independent count: read the visible rows' Oct/Sep shares straight from the table.
+  const onScreen = () => page.evaluate(() => {
+    const num = t => { t = (t || '').replace(/,/g, '').trim(); const m = t.match(/-?\d+(\.\d+)?/); return m ? Number(m[0]) : 0; };
+    const out = { rows: 0, passive: 0, increase: 0, decrease: 0, new: 0, exit: 0 };
+    document.querySelectorAll('#stock_ret_data tbody tr').forEach(tr => {
+      if (tr.getClientRects().length === 0) return;
+      const td = tr.children; if (td.length < 8) return;
+      const first = n => { const s = td[n].querySelector('span:not([data-mmr])'); return num(s ? s.textContent : td[n].textContent); };
+      out.rows++;
+      if (/index|etf|exchange traded|fof|fund of fund|arbitrage|nifty|sensex|bees/i.test(td[0].textContent)) out.passive++;
+      const c = first(4), p = first(5);
+      let st;
+      if (c > 0 && p <= 0) st = 'new'; else if (p > 0 && c <= 0) st = 'exit'; else if (c <= 0 && p <= 0) st = 'none';
+      else if (p < c * 0.01) st = 'new'; else if (c < p * 0.01) st = 'exit';
+      else { const pct = (c - p) / p * 100; st = pct >= 5 ? 'increase' : pct <= -5 ? 'decrease' : 'hold'; }
+      if (out[st] !== undefined) out[st]++;
+    });
+    const pills = [...document.querySelectorAll('#mmr-scoreboard .mmr-pill')].slice(0, 4).map(x => Number(x.querySelector('b').textContent));
+    const sub = document.querySelector('#mmr-scoreboard small').textContent;
+    return { out, pills, sub };
+  });
+  const setSw = async (k, v) => {
+    const cur = (await page.evaluate(() => window.MMRToolkit.settings())).prefs[k];
+    if (cur === v) return;
+    if (k === 'presenter') await page.keyboard.press('Alt+Shift+KeyP');
+    else await page.click(`#mmr-scoreboard [data-set=${k}][data-val=${v}]`);
+    await page.waitForTimeout(250);
+  };
+  let combosOk = 0; const bad = [];
+  for (const hidePassive of [true, false]) for (const focus of [false, true]) for (const highlights of [true, false]) for (const presenter of [false, true]) {
+    await setSw('presenter', false);
+    await setSw('hidePassive', hidePassive); await setSw('focus', focus); await setSw('highlights', highlights);
+    await setSw('presenter', presenter);
+    const { out, pills, sub } = await onScreen();
+    const ok = (hidePassive ? out.passive === 0 : out.passive > 0)
+      && pills.join() === [out.increase, out.decrease, out.new, out.exit].join()
+      && sub.includes(`${out.rows} funds on screen`);
+    if (ok) combosOk++; else bad.push(JSON.stringify({ hidePassive, focus, highlights, presenter, out, pills, sub }));
+  }
+  await setSw('presenter', false);
+  check('all 16 combinations: passive hidden ⇔ Hidden, and BOUGHT/SOLD/NEW/EXIT = the rows on screen', combosOk === 16, bad.slice(0, 2).join(' | '));
+  await setSw('hidePassive', true); await setSw('focus', false); await setSw('highlights', true);
+  let a = await onScreen();
+  check('default view counts match the independent reference', a.pills.join() === [ref.increase, ref.decrease, ref.new, ref.exit].join(), a.pills.join());
+  await setSw('focus', true); let b = await onScreen();
+  check('"Highlighted only" changes the counts and says what is hidden', a.pills.join() !== b.pills.join() && /not highlighted hidden/.test(b.sub), b.sub);
+  await setSw('focus', false); await setSw('hidePassive', false); b = await onScreen();
+  check('passive Shown: counts go up and the line says "incl. … passive", never calls them active', b.pills[0] > a.pills[0] && /incl\. \d+ passive/.test(b.sub) && !/active/.test(b.sub), b.sub);
+  await setSw('hidePassive', true);
+  check('scoreboard shows the running version, so an old install is easy to spot', await page.evaluate(() => document.querySelector('#mmr-scoreboard small').textContent.includes('v' + window.MMRToolkit.version)));
+  await setSw('focus', true);
+  const mv = await page.evaluate(() => window.MMRToolkit.movesExport());
+  check('moves download still counts every active fund (not only the highlighted ones)', mv.counts.bought === ref.increase && mv.counts.new === ref.new, JSON.stringify(mv.counts));
+  check('no page errors', errors.length === 0, errors.join(' | '));
+  await ctx.close();
+
   console.log('7. Without Tampermonkey storage (fallback)');
   gm.store = {};
   ({ ctx, page, errors } = await openPage(browser, { useGM: false }));

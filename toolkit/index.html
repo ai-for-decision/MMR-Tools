@@ -16,7 +16,7 @@
 <h2>What it looks like</h2>
 <p>An illustration with made-up rows: the scoreboard, a highlighted row and the badges.</p>
 <div class="demo" role="img" aria-label="Illustration of the scoreboard and highlighted rows">
-<div class="sb"><b style="font-size:13px;margin-right:6px">Example Stock Ltd.</b><span style="color:#a7b3ae;font-weight:500">All moves</span>
+<div class="sb"><b style="font-size:13px;margin-right:6px">Example Stock Ltd.</b><span style="color:#a7b3ae;font-weight:500">On screen</span>
 <span class="pill" style="--c:var(--bought)">▲ BOUGHT <b>75</b></span><span class="pill" style="--c:var(--sold)">▼ SOLD <b>41</b></span><span class="pill" style="--c:var(--new)">✚ NEW <b>14</b></span><span class="pill" style="--c:var(--exit)">✖ EXIT <b>12</b></span>
 <span style="color:#a7b3ae;font-weight:500;margin-left:6px">Highlighted</span><span class="pill" style="--c:var(--bought)">Bought &gt;20% <b>31</b></span><span class="pill" style="--c:var(--exit)">Exits <b>12</b></span></div>
 <table><thead><tr><th>Fund Name</th><th>Fund Manager</th><th>Oct-26 Shares</th><th>Sep-26 Shares</th></tr></thead><tbody>
@@ -44,7 +44,8 @@
 <tr><td>Add a rule</td><td>One click: Bought &gt;20%, Sold &gt;20%, New entries, Exits, Big move &gt;50%. Each compares the <b>latest month with the month before</b>, so it keeps working every month. Use ✎ for other months, thresholds, fund-name filters or a minimum % of AUM.</td></tr>
 <tr><td>See one fund's change</td><td>Hover a share cell: shares, change, holding value, % of AUM, manager and a 4-month trend. <b>Click to pin</b> it while you talk; <kbd>Esc</kbd> closes it.</td></tr>
 <tr><td>Record</td><td><b>Presenter mode</b> <kbd>Alt</kbd>+<kbd>Shift</kbd>+<kbd>P</kbd>: bigger popups, badges and scoreboard, and the controls fade.</td></tr>
-<tr><td>Scoreboard switches</td><td>Each switch shows both choices; the filled one is what's on now. Click the choice you want. They don't depend on each other.<br><b>Passive funds: Hidden | Shown</b> · hidden means not shown, not counted, not highlighted<br><b>Rows: All | Highlighted only</b> · <kbd>Alt</kbd>+<kbd>Shift</kbd>+<kbd>F</kbd><br><b>Highlights: On | Off</b> · <kbd>Alt</kbd>+<kbd>Shift</kbd>+<kbd>H</kbd><br><b>Presenter: Off | On</b> · <kbd>Alt</kbd>+<kbd>Shift</kbd>+<kbd>P</kbd>. While on, the switches step aside for recording and an <b>Exit presenter</b> button stays.</td></tr>
+<tr><td>Scoreboard switches</td><td>Each switch shows both choices; the filled one is what's on now. Click the choice you want. They don't depend on each other. The <b>BOUGHT / SOLD / NEW / EXIT</b> numbers always count exactly the funds on screen, so they change with every switch and with the site's search box; the line under the stock name says how many are on screen and what is hidden.<br><b>Passive funds: Hidden | Shown</b> · hidden means not shown, not counted, not highlighted<br><b>Rows: All | Highlighted only</b> · <kbd>Alt</kbd>+<kbd>Shift</kbd>+<kbd>F</kbd><br><b>Highlights: On | Off</b> · <kbd>Alt</kbd>+<kbd>Shift</kbd>+<kbd>H</kbd><br><b>Presenter: Off | On</b> · <kbd>Alt</kbd>+<kbd>Shift</kbd>+<kbd>P</kbd>. While on, the switches step aside for recording and an <b>Exit presenter</b> button stays.</td></tr>
+<tr><td>Check you have the latest version</td><td>The scoreboard line ends with the version, e.g. <b>v2.3.0</b>. If it shows an older one: Tampermonkey icon → <i>Utilities</i> → <i>Check for userscript updates</i>, or click <a href="mmr-rupeevest-toolkit.user.js">Install the script</a> again, then reload the RupeeVest page.</td></tr>
 <tr><td>Use the moves in a thumbnail</td><td>Panel → <b>Download moves (JSON)</b>, then in the <a href="../editor/">editor</a>'s YouTube tab → <i>Load RupeeVest moves</i>.</td></tr>
 </table>
 
@@ -59,6 +60,6 @@
 <tr><td>Passive funds</td><td>Funds whose names contain Index, ETF, Exchange Traded, FOF, Fund of Fund, Arbitrage, Nifty, Sensex or BeES. <b>Hidden</b> by default: their share changes are money flows, not manager decisions. Change the word list in the panel; it applies as you type.</td></tr>
 </table>
 
-<footer><span><a href="../">← All MMR tools</a></span><span>Version 2.2 · <a href="mmr-rupeevest-toolkit.user.js">script source</a></span></footer>
+<footer><span><a href="../">← All MMR tools</a></span><span>Version 2.3 · <a href="mmr-rupeevest-toolkit.user.js">script source</a></span></footer>
 </div>
 </body></html>
