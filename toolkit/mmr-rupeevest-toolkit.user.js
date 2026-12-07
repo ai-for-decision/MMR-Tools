@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         MMR RupeeVest Toolkit (rule highlights + MoM hover)
 // @namespace    https://www.rupeevest.com/
-// @version      2.3.0
+// @version      2.4.0
 // @homepageURL  https://ai-for-decision.github.io/MMR-Tools/toolkit/
 // @updateURL    https://ai-for-decision.github.io/MMR-Tools/toolkit/mmr-rupeevest-toolkit.user.js
 // @downloadURL  https://ai-for-decision.github.io/MMR-Tools/toolkit/mmr-rupeevest-toolkit.user.js
@@ -19,7 +19,7 @@
 (function () {
 'use strict';
 
-const VERSION = '2.3.0';
+const VERSION = '2.4.0';
 const KEY = 'mmr_rv_toolkit_v2';
 const LEGACY_KEY = 'rv_mmr_stock_holdings_rules_v1';
 const MONTHS = ['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'];
@@ -45,6 +45,9 @@ const PRESETS = [
   { op: 'either', threshold: 50, name: 'Big move >50%' },
 ];
 const PASSIVE_TERMS = 'Index, ETF, Exchange Traded, FOF, Fund of Fund, Arbitrage, Nifty, Sensex, BeES';
+// Sector & thematic funds (SEBI "sectoral/thematic"): their buying follows the theme, not a stock pick, so they can be hidden too.
+// Careful words: "Banking" not "Bank" (Bank of India is a fund house), "Quant Fund" not "Quant" (Quant MF is a fund house).
+const THEMATIC_TERMS = 'Banking, Fin Serv, Financial Serv, BFSI, Defence, Pharma, Health, Technology, Digital, Infra, Housing, Realty, Real Estate, Consumption, Consumer, FMCG, Rural, Energy, Power, PSU, MNC, Manufactur, Auto, Transport, Logistic, Commodit, Natural Resource, Business Cycle, Sector, Thematic, Innovation, ESG, Ethical, Shariah, Services, Exports, Momentum, Quant Fund, Tourism, Capital Market';
 const OLD_PASSIVE_TERMS = ['Index, ETF, Exchange Traded, FOF, Fund of Fund, Arbitrage'];
 const IS_MAC = /Mac|iPhone|iPad/.test(navigator.platform || navigator.userAgent);
 const MOD = IS_MAC ? '⌥ Option' : 'Alt';
@@ -81,7 +84,7 @@ function makeRule(p = {}) {
 function defaultPrefs() {
   return { highlights: true, hover: true, badges: 'matched', rowTint: true, scoreboard: true, focus: false,
            presenter: false, fixedColors: true, numbers: 'indian', hoverDelay: 120,
-           hidePassive: true, passive: { terms: PASSIVE_TERMS } };
+           hidePassive: true, passive: { terms: PASSIVE_TERMS }, hideThematic: false, thematic: { terms: THEMATIC_TERMS } };
 }
 
 function normalize(obj) {
@@ -89,6 +92,8 @@ function normalize(obj) {
   prefs.passive = { terms: typeof (obj && obj.prefs && obj.prefs.passive && obj.prefs.passive.terms) === 'string' ? obj.prefs.passive.terms : PASSIVE_TERMS };
   // One switch since v2.2: passive funds are either hidden everywhere (rows, counts, highlights) or shown everywhere.
   prefs.hidePassive = typeof (obj && obj.prefs && obj.prefs.hidePassive) === 'boolean' ? obj.prefs.hidePassive : true;
+  prefs.thematic = { terms: typeof (obj && obj.prefs && obj.prefs.thematic && obj.prefs.thematic.terms) === 'string' ? obj.prefs.thematic.terms : THEMATIC_TERMS };
+  prefs.hideThematic = typeof (obj && obj.prefs && obj.prefs.hideThematic) === 'boolean' ? obj.prefs.hideThematic : false;
   if (OLD_PASSIVE_TERMS.includes(prefs.passive.terms)) prefs.passive.terms = PASSIVE_TERMS; // untouched old default: upgrade
   if (!['matched', 'all', 'off'].includes(prefs.badges)) prefs.badges = 'matched';
   if (!['indian', 'intl'].includes(prefs.numbers)) prefs.numbers = 'indian';
@@ -268,6 +273,7 @@ function compare(rd, tg, bg) {
 function termsOf(s) { return String(s || '').split(/[,;|]+/).map(t => t.trim().toLowerCase()).filter(Boolean); }
 // A passive fund by name (index funds, ETFs…). When passive funds are hidden it is left out of rows, counts and highlights.
 function isPassiveName(rd) { return termsOf(settings.prefs.passive.terms).some(t => rd.lower.includes(t)); }
+function isThematicName(rd) { return termsOf(settings.prefs.thematic.terms).some(t => rd.lower.includes(t)); }
 
 function matches(rule, rd, cmp) {
   if (!rule.enabled || !cmp) return false;
@@ -458,14 +464,17 @@ function scan() {
 
   rowData = Array.from(fund.table.querySelectorAll('tbody tr'))
     .filter(r => r.children.length >= fund.width - 1 && !/no data available/i.test(r.textContent))
-    .map(r => { const rd = readRow(r, fund); rd.model = fund; rd.passiveName = isPassiveName(rd); rd.passive = settings.prefs.hidePassive && rd.passiveName; return rd; });
+    .map(r => { const rd = readRow(r, fund); rd.model = fund; rd.passiveName = isPassiveName(rd); rd.thematicName = !rd.passiveName && isThematicName(rd);
+      rd.passive = settings.prefs.hidePassive && rd.passiveName; rd.thematic = settings.prefs.hideThematic && rd.thematicName;
+      rd.excluded = rd.passive || rd.thematic; // hidden fund group: not shown, not counted, not highlighted
+      return rd; });
 
   // Scoreboard counts = exactly the rows on screen (latest vs previous month). One rule, whatever the switches:
   // a row hidden by "Passive funds: Hidden" or "Rows: Highlighted only" (or by the site's own search) is not counted.
   // allCounts keeps every non-passive fund regardless of "Highlighted only"; the moves download uses it.
   const L = fund.latest, P = resolve(fund, '@prev', L);
   const zero = () => ({ increase: 0, decrease: 0, new: 0, exit: 0, hold: 0, none: 0 });
-  statusCounts = Object.assign(zero(), { passive: 0, notHighlighted: 0, shown: 0, shownPassive: 0, target: L, base: P });
+  statusCounts = Object.assign(zero(), { passive: 0, thematic: 0, notHighlighted: 0, shown: 0, shownPassive: 0, shownThematic: 0, target: L, base: P });
   allCounts = zero();
   ruleStats = new Map(settings.rules.map(r => {
     const tg = resolve(fund, r.target), bg = tg && resolve(fund, r.base, tg);
@@ -476,7 +485,7 @@ function scan() {
   rowData.forEach(rd => {
     rd.latestCmp = P ? compare(rd, L, P) : null;
     const hits = [];
-    if (!rd.passive) settings.rules.forEach(rule => {
+    if (!rd.excluded) settings.rules.forEach(rule => {
       const st = ruleStats.get(rule.id);
       if (!st.ok) return;
       const cmp = compare(rd, st.tg, st.bg);
@@ -485,14 +494,16 @@ function scan() {
     rd.hits = hits;
     if (hits.length) highlighted++;
     // Row visibility is decided first and never depends on the Highlights switch.
-    const hidden = rd.passive || (prefs.focus && !hits.length);
+    const hidden = rd.excluded || (prefs.focus && !hits.length);
     if (hidden) rd.row.classList.add('mmr-hide');
     if (rd.passive) statusCounts.passive++;
+    else if (rd.thematic) statusCounts.thematic++;
     else if (prefs.focus && !hits.length) statusCounts.notHighlighted++;
-    if (!rd.passive && rd.latestCmp) allCounts[rd.latestCmp.status]++;
+    if (!rd.excluded && rd.latestCmp) allCounts[rd.latestCmp.status]++;
     if (!hidden) {
       statusCounts.shown++;
       if (rd.passiveName) statusCounts.shownPassive++;
+      if (rd.thematicName) statusCounts.shownThematic++;
       if (rd.latestCmp) statusCounts[rd.latestCmp.status]++;
     }
     if (!prefs.highlights) return;
@@ -552,6 +563,7 @@ function addBadge(cell, cmp, color) {
 // Each control shows both choices with the current one filled, so its state is always readable.
 const SWITCHES = [
   { key: 'hidePassive', label: 'Passive funds', on: 'Hidden', off: 'Shown', tip: 'Index funds, ETFs and similar' },
+  { key: 'hideThematic', label: 'Sector/thematic', on: 'Hidden', off: 'Shown', tip: `Banking & financial services, defence, pharma, infra, consumption… funds · ${MOD}+Shift+T` },
   { key: 'focus', label: 'Rows', on: 'Highlighted only', off: 'All', tip: `${MOD}+Shift+F`, offFirst: true },
   { key: 'highlights', label: 'Highlights', on: 'On', off: 'Off', tip: `${MOD}+Shift+H` },
   { key: 'presenter', label: 'Presenter', on: 'On', off: 'Off', tip: `${MOD}+Shift+P`, offFirst: true },
@@ -564,7 +576,7 @@ function switches() {
       + opts.map(([v, text]) => `<button type="button" data-set="${sw.key}" data-val="${v}" aria-pressed="${cur === v}">${esc(text)}</button>`).join('') + '</span>';
   }).join('');
 }
-const SWITCH_TOAST = { hidePassive: v => v ? 'Passive funds hidden' : 'Passive funds shown', focus: v => v ? 'Showing only highlighted funds' : 'Showing all funds',
+const SWITCH_TOAST = { hidePassive: v => v ? 'Passive funds hidden' : 'Passive funds shown', hideThematic: v => v ? 'Sector & thematic funds hidden' : 'Sector & thematic funds shown', focus: v => v ? 'Showing only highlighted funds' : 'Showing all funds',
   highlights: v => 'Highlights ' + (v ? 'on' : 'off'), presenter: v => 'Presenter mode ' + (v ? 'on' : 'off') };
 function setPref(key, value) {
   if (settings.prefs[key] === value) return;
@@ -591,8 +603,9 @@ function renderScoreboard() {
     const st = ruleStats.get(r.id);
     return `<span class="mmr-pill" style="--mmr-c:${ruleColor(r)}"><i class="mmr-dot"></i>${esc(r.name)} <b>${st && st.ok ? st.count : '–'}</b></span>`;
   }).join('');
-  const hiddenBits = [sc.passive ? `${sc.passive} passive hidden` : '', sc.notHighlighted ? `${sc.notHighlighted} not highlighted hidden` : ''].filter(Boolean);
-  const onScreen = `${sc.shown} fund${sc.shown === 1 ? '' : 's'} on screen${sc.shownPassive ? ` (incl. ${sc.shownPassive} passive)` : ''}`;
+  const hiddenBits = [sc.passive ? `${sc.passive} passive hidden` : '', sc.thematic ? `${sc.thematic} sector/thematic hidden` : '', sc.notHighlighted ? `${sc.notHighlighted} not highlighted hidden` : ''].filter(Boolean);
+  const incl = [sc.shownPassive ? `${sc.shownPassive} passive` : '', sc.shownThematic ? `${sc.shownThematic} sector/thematic` : ''].filter(Boolean);
+  const onScreen = `${sc.shown} fund${sc.shown === 1 ? '' : 's'} on screen${incl.length ? ` (incl. ${incl.join(', ')})` : ''}`;
   sb.innerHTML = `<div class="mmr-sb-title">${esc(stock.name || 'Stock')}<small>${esc(sc.target.month)} vs ${esc(sc.base.month)} · ${onScreen}${hiddenBits.length ? ' · ' + hiddenBits.join(' · ') : ''} · <span title="MMR RupeeVest toolkit version">v${VERSION}</span></small></div>`
     + `<span class="mmr-muted" title="Counts the funds on screen: shares up or down ${MOVE_PCT}% or more">On screen</span>`
     + pill('increase', sc.increase, `Shares up ${MOVE_PCT}% or more`) + pill('decrease', sc.decrease, `Shares down ${MOVE_PCT}% or more (not exits)`)
@@ -744,10 +757,11 @@ function ensureUI() {
     panel.setAttribute('aria-label', 'MMR highlight rules');
     panel.addEventListener('click', onPanelClick);
     panel.addEventListener('change', onPanelChange);
-    panel.addEventListener('input', ev => { // apply the passive word list as you type
-      if (ev.target.dataset.p !== 'passive.terms') return;
+    panel.addEventListener('input', ev => { // apply the passive / thematic word lists as you type
+      const k = ev.target.dataset.p;
+      if (k !== 'passive.terms' && k !== 'thematic.terms') return;
       clearTimeout(termsTimer);
-      termsTimer = setTimeout(() => { settings.prefs.passive.terms = ev.target.value; saveSettings(); scan(); }, 350);
+      termsTimer = setTimeout(() => { settings.prefs[k.split('.')[0]].terms = ev.target.value; saveSettings(); scan(); }, 350);
     });
     document.body.appendChild(panel);
     if (panelOpen) renderPanel();
@@ -823,7 +837,9 @@ ${chk('focus', 'Only highlighted rows')}
 </div>
 <div class="mmr-opts" style="margin-top:9px"><label style="grid-column:1/-1"><input type="checkbox" data-p="hidePassive"${p.hidePassive ? ' checked' : ''}> Hide passive funds (index funds, ETFs…): not shown, not counted, not highlighted</label></div>
 <label class="f" style="margin-top:6px">A fund is passive if its name contains (comma-separated)<input type="text" data-p="passive.terms" value="${esc(p.passive.terms)}"></label>
-<div class="mmr-note">Shortcuts: <kbd>${MOD}</kbd>+<kbd>Shift</kbd>+<kbd>R</kbd> rules · <kbd>P</kbd> presenter · <kbd>F</kbd> only highlighted · <kbd>H</kbd> highlights on/off. They work anywhere on the page, even in the search box. Click a share cell to pin its popup.</div></section>
+<div class="mmr-opts" style="margin-top:9px"><label style="grid-column:1/-1"><input type="checkbox" data-p="hideThematic"${p.hideThematic ? ' checked' : ''}> Hide sector &amp; thematic funds (banking, defence, pharma, infra…): not shown, not counted, not highlighted</label></div>
+<label class="f" style="margin-top:6px">A fund is sector/thematic if its name contains (comma-separated)<input type="text" data-p="thematic.terms" value="${esc(p.thematic.terms)}"></label>
+<div class="mmr-note">Shortcuts: <kbd>${MOD}</kbd>+<kbd>Shift</kbd>+<kbd>R</kbd> rules · <kbd>P</kbd> presenter · <kbd>F</kbd> only highlighted · <kbd>H</kbd> highlights on/off · <kbd>T</kbd> sector/thematic funds hidden/shown. They work anywhere on the page, even in the search box. Click a share cell to pin its popup.</div></section>
 <section><h3>Backup & export</h3><div class="mmr-row-btns">
 <button type="button" class="mmr-btn" data-act="export">Export rules</button><button type="button" class="mmr-btn" data-act="import">Import rules</button>
 <button type="button" class="mmr-btn primary" data-act="moves-json" title="For the MMR thumbnail editor and on-screen cards">Download moves (JSON)</button><button type="button" class="mmr-btn" data-act="moves-csv">Moves (CSV)</button></div>
@@ -861,10 +877,10 @@ function onPanelChange(ev) {
   const el = ev.target;
   if (el.dataset.p) {
     const v = el.type === 'checkbox' ? el.checked : el.value;
-    if (el.dataset.p.startsWith('passive.')) settings.prefs.passive[el.dataset.p.split('.')[1]] = v;
+    if (/^(passive|thematic)\./.test(el.dataset.p)) { const [g, f] = el.dataset.p.split('.'); settings.prefs[g][f] = v; }
     else settings.prefs[el.dataset.p] = v;
     if (el.dataset.p === 'presenter' && v) setPanel(false);
-    if (el.dataset.p === 'passive.terms') { clearTimeout(termsTimer); saveSettings(); scan(); return; }
+    if (el.dataset.p === 'passive.terms' || el.dataset.p === 'thematic.terms') { clearTimeout(termsTimer); saveSettings(); scan(); return; }
     return commit();
   }
   const card = el.closest('[data-id]'), f = el.dataset.f;
@@ -905,7 +921,7 @@ function importRules() {
 function movesExport() {
   if (!fundModel || !statusCounts || !statusCounts.base) { alert('The holdings table has not loaded yet.'); return null; }
   const L = statusCounts.target, P = statusCounts.base;
-  const moves = rowData.filter(rd => !rd.passive && rd.latestCmp && !['none', 'hold'].includes(rd.latestCmp.status)).map(rd => {
+  const moves = rowData.filter(rd => !rd.excluded && rd.latestCmp && !['none', 'hold'].includes(rd.latestCmp.status)).map(rd => {
     const c = rd.latestCmp;
     return { fund: rd.name, manager: rd.manager, status: statusInfo(c.status).label, shares: c.cur || 0, sharesBefore: c.prev || 0,
              change: c.delta, changePct: c.pct === null ? null : Math.round(c.pct * 10) / 10,
@@ -914,7 +930,7 @@ function movesExport() {
   }).sort((a, b) => Math.abs(b.change) - Math.abs(a.change));
   return { app: 'mmr-rupeevest-toolkit', kind: 'stock-moves', version: 1, stock: stock.name, asOn: stock.asOn, target: L.month, base: P.month,
            generatedAt: new Date().toISOString(), source: location.href,
-           counts: { bought: allCounts.increase, sold: allCounts.decrease, new: allCounts.new, exit: allCounts.exit, hold: allCounts.hold, passiveIgnored: statusCounts.passive },
+           counts: { bought: allCounts.increase, sold: allCounts.decrease, new: allCounts.new, exit: allCounts.exit, hold: allCounts.hold, passiveIgnored: statusCounts.passive, thematicHidden: statusCounts.thematic },
            palette: Object.fromEntries(OPS.map(o => [PALETTE[o].label, PALETTE[o].color])), moves };
 }
 function movesCsv(m) {
@@ -935,7 +951,8 @@ document.addEventListener('keydown', ev => {
   const map = { R: () => { setPanel(!panelOpen); toast(panelOpen ? 'Rules panel open' : 'Rules panel closed'); },
                 P: () => { togglePref('presenter'); toast('Presenter mode ' + (settings.prefs.presenter ? 'on' : 'off')); },
                 F: () => { togglePref('focus'); toast(settings.prefs.focus ? 'Showing only highlighted funds' : 'Showing all funds'); },
-                H: () => { togglePref('highlights'); toast('Highlights ' + (settings.prefs.highlights ? 'on' : 'off')); } };
+                H: () => { togglePref('highlights'); toast('Highlights ' + (settings.prefs.highlights ? 'on' : 'off')); },
+                T: () => { togglePref('hideThematic'); toast(SWITCH_TOAST.hideThematic(settings.prefs.hideThematic)); } };
   if (!map[letter]) return;
   ev.preventDefault(); ev.stopPropagation(); // never type ∏ / ‰ into the site's search box
   map[letter]();

@@ -297,13 +297,14 @@ async function reference(page, passiveTerms) {
   // Independent count: read the visible rows' Oct/Sep shares straight from the table.
   const onScreen = () => page.evaluate(() => {
     const num = t => { t = (t || '').replace(/,/g, '').trim(); const m = t.match(/-?\d+(\.\d+)?/); return m ? Number(m[0]) : 0; };
-    const out = { rows: 0, passive: 0, increase: 0, decrease: 0, new: 0, exit: 0 };
+    const out = { rows: 0, passive: 0, thematic: 0, increase: 0, decrease: 0, new: 0, exit: 0 };
     document.querySelectorAll('#stock_ret_data tbody tr').forEach(tr => {
       if (tr.getClientRects().length === 0) return;
       const td = tr.children; if (td.length < 8) return;
       const first = n => { const s = td[n].querySelector('span:not([data-mmr])'); return num(s ? s.textContent : td[n].textContent); };
       out.rows++;
       if (/index|etf|exchange traded|fof|fund of fund|arbitrage|nifty|sensex|bees/i.test(td[0].textContent)) out.passive++;
+      else if (/banking|fin serv|financial serv|bfsi|infra|consumption|business cycle|innovation|esg|housing|rural|services|momentum|quant fund|manufactur|sector|ethical/i.test(td[0].textContent)) out.thematic++;
       const c = first(4), p = first(5);
       let st;
       if (c > 0 && p <= 0) st = 'new'; else if (p > 0 && c <= 0) st = 'exit'; else if (c <= 0 && p <= 0) st = 'none';
@@ -323,18 +324,19 @@ async function reference(page, passiveTerms) {
     await page.waitForTimeout(250);
   };
   let combosOk = 0; const bad = [];
-  for (const hidePassive of [true, false]) for (const focus of [false, true]) for (const highlights of [true, false]) for (const presenter of [false, true]) {
+  for (const hidePassive of [true, false]) for (const hideThematic of [false, true]) for (const focus of [false, true]) for (const highlights of [true, false]) for (const presenter of [false, true]) {
     await setSw('presenter', false);
-    await setSw('hidePassive', hidePassive); await setSw('focus', focus); await setSw('highlights', highlights);
+    await setSw('hidePassive', hidePassive); await setSw('hideThematic', hideThematic); await setSw('focus', focus); await setSw('highlights', highlights);
     await setSw('presenter', presenter);
     const { out, pills, sub } = await onScreen();
     const ok = (hidePassive ? out.passive === 0 : out.passive > 0)
+      && (hideThematic ? out.thematic === 0 : (focus || out.thematic > 0))
       && pills.join() === [out.increase, out.decrease, out.new, out.exit].join()
       && sub.includes(`${out.rows} funds on screen`);
-    if (ok) combosOk++; else bad.push(JSON.stringify({ hidePassive, focus, highlights, presenter, out, pills, sub }));
+    if (ok) combosOk++; else bad.push(JSON.stringify({ hidePassive, hideThematic, focus, highlights, presenter, out, pills, sub }));
   }
-  await setSw('presenter', false);
-  check('all 16 combinations: passive hidden ⇔ Hidden, and BOUGHT/SOLD/NEW/EXIT = the rows on screen', combosOk === 16, bad.slice(0, 2).join(' | '));
+  await setSw('presenter', false); await setSw('hideThematic', false);
+  check('all 32 combinations: passive / thematic hidden ⇔ Hidden, and BOUGHT/SOLD/NEW/EXIT = the rows on screen', combosOk === 32, bad.slice(0, 2).join(' | '));
   await setSw('hidePassive', true); await setSw('focus', false); await setSw('highlights', true);
   let a = await onScreen();
   check('default view counts match the independent reference', a.pills.join() === [ref.increase, ref.decrease, ref.new, ref.exit].join(), a.pills.join());
@@ -347,6 +349,38 @@ async function reference(page, passiveTerms) {
   await setSw('focus', true);
   const mv = await page.evaluate(() => window.MMRToolkit.movesExport());
   check('moves download still counts every active fund (not only the highlighted ones)', mv.counts.bought === ref.increase && mv.counts.new === ref.new, JSON.stringify(mv.counts));
+  check('no page errors', errors.length === 0, errors.join(' | '));
+  await ctx.close();
+
+  console.log('6c. Sector & thematic funds switch (asked 2026-12-08)');
+  gm.store = {};
+  ({ ctx, page, errors } = await openPage(browser));
+  const visNames = () => page.evaluate(() => [...document.querySelectorAll('#stock_ret_data tbody tr')].filter(r => r.getClientRects().length).map(r => r.children[0].textContent.trim()));
+  const swT = () => page.evaluate(() => [...document.querySelectorAll('#mmr-scoreboard [data-set="hideThematic"]')].map(b => b.textContent + (b.getAttribute('aria-pressed') === 'true' ? '*' : '')).join('|'));
+  let names = await visNames();
+  check('starts as "Sector/thematic: Hidden | Shown*" (nothing changes until you choose)', await swT() === 'Hidden|Shown*' && names.some(n => /Banking & Financial Services/.test(n)), await swT());
+  const tBefore = await onScreen();
+  await page.click('#mmr-scoreboard [data-set=hideThematic][data-val=true]'); await page.waitForTimeout(300);
+  names = await visNames();
+  const tAfter = await onScreen();
+  check('Hidden removes banking & financial services, business cycle, infra, consumption, ESG… funds', !names.some(n => /Banking|Fin Serv|Financial Serv|BFSI|Business Cycle|Infra|Consumption|ESG|Innovation|Housing Opp|Rural Opp|Services Fund|Momentum/.test(n)), names.filter(n => /Banking|Business Cycle|Infra/.test(n)).slice(0, 3).join(', '));
+  check('…but keeps diversified funds from houses whose names look similar (Bank of India Flexi Cap, Quant Flexi Cap)', names.includes('Bank of India Flexi Cap Fund-Reg(G)') && names.includes('Quant Flexi Cap Fund(G)') && names.some(n => /^HDFC Flexi Cap/.test(n)));
+  check('counts drop to the funds still on screen and the line says how many are hidden', tAfter.pills.join() === [tAfter.out.increase, tAfter.out.decrease, tAfter.out.new, tAfter.out.exit].join() && tAfter.pills[0] < tBefore.pills[0] && /\d+ sector\/thematic hidden/.test(tAfter.sub), tAfter.sub);
+  check('thematic funds are not highlighted while hidden', await page.evaluate(() => [...document.querySelectorAll('#stock_ret_data tr.mmr-hide td.mmr-name')].filter(t => /Banking/.test(t.textContent)).length === 0));
+  const mvT = await page.evaluate(() => window.MMRToolkit.movesExport());
+  check('moves download leaves hidden thematic funds out', !mvT.moves.some(m => /Banking|Business Cycle/.test(m.fund)) && mvT.counts.thematicHidden > 0, JSON.stringify(mvT.counts));
+  await page.keyboard.press('Alt+Shift+KeyT'); await page.waitForTimeout(300);
+  check('Alt/Option+Shift+T switches it back to Shown, with a confirmation', await swT() === 'Hidden|Shown*' && /Sector & thematic funds shown/.test(await page.evaluate(() => document.getElementById('mmr-toast').textContent)));
+  await page.click('#mmr-toggle'); await page.waitForTimeout(200);
+  await page.locator('#mmr-panel input[data-p="hideThematic"]').click(); await page.waitForTimeout(400);
+  check('panel tick-box hides them too (same setting as the scoreboard switch)', await swT() === 'Hidden*|Shown' && !(await visNames()).some(n => /Banking/.test(n)));
+  const tBox = page.locator('#mmr-panel input[data-p="thematic.terms"]');
+  await tBox.click(); await tBox.evaluate(e => e.setSelectionRange(e.value.length, e.value.length)); await tBox.type(', Value'); // (End does not move the caret on a Mac)
+  await page.waitForTimeout(700);
+  { const vn = (await visNames()).filter(n => /Value Fund/.test(n)); const foc = await tBox.evaluate(e => document.activeElement === e); const tv = await tBox.inputValue(); check('editing the thematic word list applies while typing', vn.length === 0 && foc, JSON.stringify({ vn: vn.slice(0, 3), foc, tv: tv.slice(-30) })); }
+  await page.reload(); await page.addScriptTag({ content: SCRIPT }); await page.waitForTimeout(900);
+  check('the choice is remembered after reloading', (await page.evaluate(() => window.MMRToolkit.settings())).prefs.hideThematic === true && !(await visNames()).some(n => /Banking/.test(n)));
+  check('passive switch still independent: passive Hidden, thematic Hidden, both gone', (await visNames()).filter(n => /\bETF\b|Index Fund/i.test(n)).length === 0);
   check('no page errors', errors.length === 0, errors.join(' | '));
   await ctx.close();
 
