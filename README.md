@@ -41,7 +41,8 @@ Viewers learn these once, and they mean the same thing in the RupeeVest highligh
 
 - **MMR · n highlighted** (bottom right) opens the panel. You can also press `Alt`+`Shift`+`R` (on a Mac: `⌥ Option`+`Shift`+`R`). Shortcuts work anywhere on the page, including the search box, and a short message confirms each one. The scoreboard has a button for each of them too.
 - **Add a rule in one click:** Bought >20%, Sold >20%, New entries, Exits, Big move >50%. New rules compare the **latest month with the month before**, so they keep working next month without changes. Use ✎ to choose other months, the threshold, fund-name filters or a minimum % of AUM. Use ⧉ to duplicate a rule.
-- **Passive funds** (names containing Index, ETF, Exchange Traded, FOF, Fund of Fund, Arbitrage, Nifty, Sensex or BeES) are left out of highlights and counts **and hidden from the table** by default, because their share changes are money flows, not manager decisions. Use **Hide passive** on the scoreboard to show them, or change the word list in the panel (it applies as you type).
+- **Passive funds** (names containing Index, ETF, Exchange Traded, FOF, Fund of Fund, Arbitrage, Nifty, Sensex or BeES) are **hidden** by default: not shown, not counted, not highlighted. Their share changes are money flows, not manager decisions. Switch with **Passive funds: Hidden | Shown** on the scoreboard. The word list in the panel applies as you type.
+- **Scoreboard switches** each show both choices, with the current one filled, and don't depend on each other: Passive funds (Hidden/Shown), Rows (All/Highlighted only), Highlights (On/Off), Presenter (Off/On).
 - **Scoreboard** above the table: "All moves" counts every fund whose shares rose or fell by 5% or more; "Highlighted" shows the count for each of your rules. It doubles as the colour legend on video.
 - **Badges** such as `▲ 32%`, `✚ NEW` and `✖ EXIT` sit in the share cells, so viewers see the change without you hovering.
 - **Hover popup:** shares, change, holding value, % of AUM, manager, and a 4-month trend. **Click a cell to pin the popup** while you talk; `Esc` closes it.
@@ -71,7 +72,7 @@ From the repository root, using the Playwright copy installed in the NPS project
 
 ```bash
 node tests/snapshot.js 132174 tests/fixtures/icici_bank.html   # once: saves a real RupeeVest page locally (not committed)
-node tests/userscript.test.js   # 57 checks on that saved page
+node tests/userscript.test.js   # 65 checks on that saved page
 node tests/editor.test.js       # 42 checks on the monthly editor (run the userscript test first: it makes moves.json)
 node tests/live.test.js         # 5 checks on the live RupeeVest page (one page load)
 python3 src/editor/build.py     # rebuild editor/index.html after editing src/editor/

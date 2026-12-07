@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         MMR RupeeVest Toolkit (rule highlights + MoM hover)
 // @namespace    https://www.rupeevest.com/
-// @version      2.1.0
+// @version      2.2.0
 // @homepageURL  https://ai-for-decision.github.io/MMR-Tools/toolkit/
 // @updateURL    https://ai-for-decision.github.io/MMR-Tools/toolkit/mmr-rupeevest-toolkit.user.js
 // @downloadURL  https://ai-for-decision.github.io/MMR-Tools/toolkit/mmr-rupeevest-toolkit.user.js
@@ -19,7 +19,7 @@
 (function () {
 'use strict';
 
-const VERSION = '2.1.0';
+const VERSION = '2.2.0';
 const KEY = 'mmr_rv_toolkit_v2';
 const LEGACY_KEY = 'rv_mmr_stock_holdings_rules_v1';
 const MONTHS = ['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'];
@@ -81,12 +81,14 @@ function makeRule(p = {}) {
 function defaultPrefs() {
   return { highlights: true, hover: true, badges: 'matched', rowTint: true, scoreboard: true, focus: false,
            presenter: false, fixedColors: true, numbers: 'indian', hoverDelay: 120,
-           passive: { enabled: true, hide: true, terms: PASSIVE_TERMS } };
+           hidePassive: true, passive: { terms: PASSIVE_TERMS } };
 }
 
 function normalize(obj) {
   const prefs = Object.assign(defaultPrefs(), obj && obj.prefs);
-  prefs.passive = Object.assign({ enabled: true, hide: true, terms: PASSIVE_TERMS }, obj && obj.prefs && obj.prefs.passive);
+  prefs.passive = { terms: typeof (obj && obj.prefs && obj.prefs.passive && obj.prefs.passive.terms) === 'string' ? obj.prefs.passive.terms : PASSIVE_TERMS };
+  // One switch since v2.2: passive funds are either hidden everywhere (rows, counts, highlights) or shown everywhere.
+  prefs.hidePassive = typeof (obj && obj.prefs && obj.prefs.hidePassive) === 'boolean' ? obj.prefs.hidePassive : true;
   if (OLD_PASSIVE_TERMS.includes(prefs.passive.terms)) prefs.passive.terms = PASSIVE_TERMS; // untouched old default: upgrade
   if (!['matched', 'all', 'off'].includes(prefs.badges)) prefs.badges = 'matched';
   if (!['indian', 'intl'].includes(prefs.numbers)) prefs.numbers = 'indian';
@@ -104,7 +106,6 @@ function migrateLegacy(list) {
     color: safeColor(r.color) && safeColor(r.color) !== legacyDefault[r.op] ? r.color : null,
   }));
   const s = normalize({ rules });
-  s.prefs.passive.enabled = false; // v1 had no passive-fund filter: keep what the operator saw
   s.prefs.fixedColors = rules.every(r => !r.color);
   return s;
 }
@@ -265,7 +266,8 @@ function compare(rd, tg, bg) {
 }
 
 function termsOf(s) { return String(s || '').split(/[,;|]+/).map(t => t.trim().toLowerCase()).filter(Boolean); }
-function isPassive(rd) { const p = settings.prefs.passive; return p.enabled && termsOf(p.terms).some(t => rd.lower.includes(t)); }
+// True when this fund is passive AND passive funds are hidden: then it is left out of rows, counts and highlights.
+function isPassive(rd) { return settings.prefs.hidePassive && termsOf(settings.prefs.passive.terms).some(t => rd.lower.includes(t)); }
 
 function matches(rule, rd, cmp) {
   if (!rule.enabled || !cmp) return false;
@@ -341,7 +343,15 @@ html.mmr-presenter .mmr-badge{font-size:12.5px;padding:1px 8px}
 #mmr-scoreboard .mmr-muted{color:#A7B3AE;font-weight:500;font-size:11.5px}
 #mmr-scoreboard button{border:1px solid #3b5048;border-radius:7px;background:#1a2621;color:#EDF2EC;padding:5px 10px;font:600 11.5px -apple-system,BlinkMacSystemFont,Segoe UI,Roboto,Arial,sans-serif;cursor:pointer}
 #mmr-scoreboard button[aria-pressed=true]{background:#B5E000;color:#0b1304;border-color:#B5E000}
-#mmr-scoreboard .mmr-sb-actions{margin-left:auto;display:flex;gap:6px}
+#mmr-scoreboard .mmr-sb-actions{margin-left:auto;display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+#mmr-scoreboard .mmr-switch{display:inline-flex;align-items:center;border:1px solid #33443c;border-radius:9px;overflow:hidden;background:#0c1210}
+#mmr-scoreboard .mmr-switch-label{padding:0 8px;color:#A7B3AE;font-size:11px;font-weight:600;white-space:nowrap}
+#mmr-scoreboard .mmr-switch button{border:0;border-left:1px solid #33443c;border-radius:0;background:transparent;color:#A7B3AE;padding:6px 10px}
+#mmr-scoreboard .mmr-switch button[aria-pressed=true]{background:#B5E000;color:#0b1304;font-weight:800}
+#mmr-scoreboard .mmr-switch button[aria-pressed=false]:hover{color:#EDF2EC;background:#1a2621}
+#mmr-scoreboard .mmr-exit-presenter{display:none;margin-left:auto;opacity:.35}
+#mmr-scoreboard .mmr-exit-presenter:hover{opacity:1}
+html.mmr-presenter #mmr-scoreboard .mmr-exit-presenter{display:inline-block}
 html.mmr-presenter #mmr-scoreboard{font-size:15px;padding:12px 16px}
 html.mmr-presenter #mmr-scoreboard .mmr-sb-title{font-size:17px}
 html.mmr-presenter #mmr-scoreboard .mmr-pill b{font-size:17px}
@@ -471,6 +481,8 @@ function scan() {
     });
     rd.hits = hits;
     if (hits.length) highlighted++;
+    // Row visibility is decided first and never depends on the Highlights switch.
+    if ((prefs.focus && !hits.length) || rd.passive) rd.row.classList.add('mmr-hide');
     if (!prefs.highlights) return;
     if (hits.length) {
       hits.sort((a, b) => SPECIFIC.indexOf(a.rule.op) - SPECIFIC.indexOf(b.rule.op));
@@ -501,7 +513,6 @@ function scan() {
     } else if (prefs.badges === 'all' && rd.latestCmp && !['none', 'hold'].includes(rd.latestCmp.status)) {
       addBadge(rd.cells[L.shareCol], rd.latestCmp, statusInfo(rd.latestCmp.status).color);
     }
-    if ((prefs.focus && !hits.length) || (rd.passive && prefs.passive.hide)) rd.row.classList.add('mmr-hide');
   });
   lastHighlighted = highlighted;
   renderScoreboard();
@@ -526,6 +537,28 @@ function addBadge(cell, cmp, color) {
 // ---------------------------------------------------------------------------------------------
 // Scoreboard (on-screen legend for the video)
 // ---------------------------------------------------------------------------------------------
+// Each control shows both choices with the current one filled, so its state is always readable.
+const SWITCHES = [
+  { key: 'hidePassive', label: 'Passive funds', on: 'Hidden', off: 'Shown', tip: 'Index funds, ETFs and similar' },
+  { key: 'focus', label: 'Rows', on: 'Highlighted only', off: 'All', tip: `${MOD}+Shift+F`, offFirst: true },
+  { key: 'highlights', label: 'Highlights', on: 'On', off: 'Off', tip: `${MOD}+Shift+H` },
+  { key: 'presenter', label: 'Presenter', on: 'On', off: 'Off', tip: `${MOD}+Shift+P`, offFirst: true },
+];
+function switches() {
+  return SWITCHES.map(sw => {
+    const cur = !!settings.prefs[sw.key];
+    const opts = sw.offFirst ? [[false, sw.off], [true, sw.on]] : [[true, sw.on], [false, sw.off]];
+    return `<span class="mmr-switch" role="group" aria-label="${esc(sw.label)}" title="${esc(sw.tip)}"><span class="mmr-switch-label">${esc(sw.label)}</span>`
+      + opts.map(([v, text]) => `<button type="button" data-set="${sw.key}" data-val="${v}" aria-pressed="${cur === v}">${esc(text)}</button>`).join('') + '</span>';
+  }).join('');
+}
+const SWITCH_TOAST = { hidePassive: v => v ? 'Passive funds hidden' : 'Passive funds shown', focus: v => v ? 'Showing only highlighted funds' : 'Showing all funds',
+  highlights: v => 'Highlights ' + (v ? 'on' : 'off'), presenter: v => 'Presenter mode ' + (v ? 'on' : 'off') };
+function setPref(key, value) {
+  if (settings.prefs[key] === value) return;
+  settings.prefs[key] = value; commit();
+  if (SWITCH_TOAST[key]) toast(SWITCH_TOAST[key](value));
+}
 function renderScoreboard() {
   let sb = document.getElementById('mmr-scoreboard');
   if (!fundModel || !settings.prefs.scoreboard || !statusCounts || !statusCounts.base) { if (sb) sb.remove(); return; }
@@ -546,12 +579,13 @@ function renderScoreboard() {
     const st = ruleStats.get(r.id);
     return `<span class="mmr-pill" style="--mmr-c:${ruleColor(r)}"><i class="mmr-dot"></i>${esc(r.name)} <b>${st && st.ok ? st.count : '–'}</b></span>`;
   }).join('');
-  sb.innerHTML = `<div class="mmr-sb-title">${esc(stock.name || 'Stock')}<small>${esc(sc.target.month)} vs ${esc(sc.base.month)} · ${rowData.length - sc.passive} active funds${sc.passive ? ` · ${sc.passive} passive ${settings.prefs.passive.hide ? 'hidden' : 'not counted'}` : ''}</small></div>`
+  sb.innerHTML = `<div class="mmr-sb-title">${esc(stock.name || 'Stock')}<small>${esc(sc.target.month)} vs ${esc(sc.base.month)} · ${rowData.length - sc.passive} active funds${sc.passive ? ` · ${sc.passive} passive hidden` : ''}</small></div>`
     + `<span class="mmr-muted" title="Every active fund: shares up or down ${MOVE_PCT}% or more">All moves</span>`
     + pill('increase', sc.increase, `Shares up ${MOVE_PCT}% or more`) + pill('decrease', sc.decrease, `Shares down ${MOVE_PCT}% or more (not exits)`)
     + pill('new', sc.new) + pill('exit', sc.exit) + `<span class="mmr-sep"></span>` + (legend ? `<span class="mmr-muted">Highlighted</span>` + legend : '')
     + (total ? `<span class="mmr-sep"></span>${total}` : '')
-    + `<span class="mmr-sb-actions"><button type="button" data-act="passive" aria-pressed="${settings.prefs.passive.enabled && settings.prefs.passive.hide}" title="Hide index funds, ETFs and other passive funds">Hide passive</button><button type="button" data-act="focus" aria-pressed="${settings.prefs.focus}" title="${MOD}+Shift+F">Only highlighted</button><button type="button" data-act="highlights" aria-pressed="${settings.prefs.highlights}" title="${MOD}+Shift+H">Highlights</button><button type="button" data-act="presenter" aria-pressed="${settings.prefs.presenter}" title="${MOD}+Shift+P">Presenter</button><button type="button" data-act="panel" title="${MOD}+Shift+R">Rules</button></span>`;
+    + `<span class="mmr-sb-actions">${switches()}<button type="button" class="mmr-rules" data-act="panel" title="${MOD}+Shift+R">Rules…</button></span>`
+    + `<button type="button" class="mmr-exit-presenter" data-set="presenter" data-val="false" title="${MOD}+Shift+P">Exit presenter</button>`;
 }
 
 // ---------------------------------------------------------------------------------------------
@@ -773,8 +807,8 @@ ${chk('focus', 'Only highlighted rows')}
 <label>Badges <select data-p="badges" style="width:auto"><option value="matched"${p.badges === 'matched' ? ' selected' : ''}>on highlighted rows</option><option value="all"${p.badges === 'all' ? ' selected' : ''}>on every change</option><option value="off"${p.badges === 'off' ? ' selected' : ''}>off</option></select></label>
 <label>Numbers <select data-p="numbers" style="width:auto"><option value="indian"${p.numbers === 'indian' ? ' selected' : ''}>Lakh / crore</option><option value="intl"${p.numbers === 'intl' ? ' selected' : ''}>K / M / B</option></select></label>
 </div>
-<div class="mmr-opts" style="margin-top:9px"><label><input type="checkbox" data-p="passive.enabled"${p.passive.enabled ? ' checked' : ''}> Ignore passive funds</label><label><input type="checkbox" data-p="passive.hide"${p.passive.hide ? ' checked' : ''}${p.passive.enabled ? '' : ' disabled'}> …and hide their rows</label></div>
-<label class="f" style="margin-top:6px">Passive if the fund name contains (comma-separated)<input type="text" data-p="passive.terms" value="${esc(p.passive.terms)}"></label>
+<div class="mmr-opts" style="margin-top:9px"><label style="grid-column:1/-1"><input type="checkbox" data-p="hidePassive"${p.hidePassive ? ' checked' : ''}> Hide passive funds (index funds, ETFs…): not shown, not counted, not highlighted</label></div>
+<label class="f" style="margin-top:6px">A fund is passive if its name contains (comma-separated)<input type="text" data-p="passive.terms" value="${esc(p.passive.terms)}"></label>
 <div class="mmr-note">Shortcuts: <kbd>${MOD}</kbd>+<kbd>Shift</kbd>+<kbd>R</kbd> rules · <kbd>P</kbd> presenter · <kbd>F</kbd> only highlighted · <kbd>H</kbd> highlights on/off. They work anywhere on the page, even in the search box. Click a share cell to pin its popup.</div></section>
 <section><h3>Backup & export</h3><div class="mmr-row-btns">
 <button type="button" class="mmr-btn" data-act="export">Export rules</button><button type="button" class="mmr-btn" data-act="import">Import rules</button>
@@ -900,11 +934,10 @@ function toast(text) {
   clearTimeout(toastTimer); toastTimer = setTimeout(() => t.classList.remove('show'), 1400);
 }
 document.addEventListener('click', ev => {
-  const b = ev.target.closest && ev.target.closest('#mmr-scoreboard button[data-act]');
+  const b = ev.target.closest && ev.target.closest('#mmr-scoreboard button[data-act], #mmr-scoreboard button[data-set]');
   if (!b) return;
   if (b.dataset.act === 'panel') setPanel(!panelOpen);
-  else if (b.dataset.act === 'passive') { const p = settings.prefs.passive, on = !(p.enabled && p.hide); p.enabled = on || p.enabled; p.hide = on; commit(); toast(on ? 'Passive funds hidden' : 'Passive funds shown'); }
-  else togglePref(b.dataset.act);
+  else if (b.dataset.set) setPref(b.dataset.set, b.dataset.val === 'true');
 });
 
 if (typeof GM_registerMenuCommand === 'function') {
