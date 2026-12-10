@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         MMR MF Holdings
 // @namespace    https://www.rupeevest.com/
-// @version      3.0
+// @version      3.1
 // @homepageURL  https://ai-for-decision.github.io/MMR-Tools/mf-holdings/
 // @updateURL    https://ai-for-decision.github.io/MMR-Tools/mf-holdings/mmr-mf-holdings.user.js
 // @downloadURL  https://ai-for-decision.github.io/MMR-Tools/mf-holdings/mmr-mf-holdings.user.js
@@ -47,19 +47,41 @@
 
     const params = new URLSearchParams(window.location.search);
     const group = params.get("group");
-    if (!group) return;
-
-    const fund = funds[group];
-    if (!fund) {
-        console.log("MMR: Unknown group:", group);
-        return;
-    }
-
-    const code = fund.id;
-    const displayName = fund.name;
 
     // With GM_* granted, the script runs apart from the page: reach the page's own functions through this.
     const page = typeof unsafeWindow !== "undefined" ? unsafeWindow : window;
+
+    // Without Tampermonkey: run by the MMR bookmark (page.MMR_RUN) or inside the paste-in viewer (page.MMR_VIEWER).
+    const hasGM = typeof GM_xmlhttpRequest === "function";
+    const viewer = page.MMR_VIEWER || null;
+    const bookmark = !!page.MMR_RUN;
+
+    const fund = funds[group];
+    if (!fund && !viewer && !bookmark) {
+        if (group) console.log("MMR: Unknown group:", group);
+        return;
+    }
+
+    // Never run twice (Tampermonkey plus the bookmark).
+    if (document.documentElement.dataset.mmrMf) return;
+    document.documentElement.dataset.mmrMf = "1";
+
+    const code = fund ? fund.id : null;
+    const displayName = viewer ? viewer.fund : fund ? fund.name : (document.getElementById("name_fund")?.innerText.trim() || "Fund");
+    const phone = window.matchMedia("(max-width:700px)");
+
+    const style = document.createElement("style");
+    style.textContent = `#stock_ret_data_1 tbody td{cursor:pointer}
+@media(max-width:700px){
+#mmr-fund-watermark{display:none}
+#mmr-price-connector{display:none}
+#stock_ret_data_1 tbody td:first-child{position:sticky;left:0;z-index:2;background:#fff;min-width:112px;max-width:112px;overflow-wrap:anywhere}
+#stock_ret_data_1 th:first-child[rowspan]{position:sticky;left:0;z-index:3;min-width:112px!important;width:112px!important}
+#mmr-30d-bar .mmr-step{display:inline-block;padding:9px 13px;margin:5px 6px 5px 0}
+}
+#mmr-30d-bar .mmr-step{display:inline-block;background:#2d94e7;color:#fff;border:0;border-radius:6px;padding:5px 11px;margin:3px 6px 3px 0;font:600 12px sans-serif;text-decoration:none;cursor:pointer}
+#mmr-30d-bar textarea{display:block;width:100%;height:46px;margin-top:5px;font:16px sans-serif;box-sizing:border-box}`;
+    document.head.appendChild(style);
 
     function parseNumber(text) {
         if (text === null || text === undefined) return null;
@@ -569,12 +591,16 @@
     const shortName = s => String(s || "").replace(/\s+(limited|ltd)\.?\s*$/i, "").trim();
 
     function cacheGet(key) {
-        const saved = GM_getValue(key);
+        let saved = null;
+        if (hasGM) saved = GM_getValue(key);
+        else { try { saved = JSON.parse(localStorage.getItem("mmr-mf:" + key)); } catch (e) { /* private window */ } }
         return saved && Date.now() < saved.exp ? saved.data : null;
     }
 
     function cacheSet(key, data, ttl) {
-        GM_setValue(key, { exp: Date.now() + ttl, data });
+        const entry = { exp: Date.now() + ttl, data };
+        if (hasGM) return GM_setValue(key, entry);
+        try { localStorage.setItem("mmr-mf:" + key, JSON.stringify(entry)); } catch (e) { /* private window or full */ }
     }
 
     function gmGet(url, json = true) {
@@ -628,14 +654,25 @@
     async function nseMarket(force) {
         const cached = force ? null : cacheGet("nse30:market");
         if (cached) return cached;
-        const json = await nse(NSE_MARKET);
+        if (!hasGM) throw new Error("NEEDS_PRICES");
+        const data = marketFrom(await nse(NSE_MARKET));
+        cacheSet("nse30:market", data, 30 * MIN);
+        return data;
+    }
+
+    // Reads NSE's price list, whether fetched by Tampermonkey or pasted.
+    function marketFrom(json) {
         const stocks = ((json && json.data && json.data.data) || []).filter(x => x && x.series);
         const pct = {};
-        stocks.forEach(x => { if (typeof x.perChange30d === "number") pct[x.symbol] = x.perChange30d; });
+        const names = {};
+        stocks.forEach(x => {
+            if (typeof x.perChange30d === "number") pct[x.symbol] = x.perChange30d;
+            if (x.companyName) names[nameKey(x.companyName)] = x.symbol;
+        });
         if (Object.keys(pct).length < 300) throw new Error("NSE returned no 30-day data");
         const [d, m] = String((stocks.find(x => x.date30dAgo) || {}).date30dAgo || "").split("-");
         const data = { since: d && m ? Number(d) + " " + m : "30 days ago", pct, at: Date.now() };
-        cacheSet("nse30:market", data, 30 * MIN);
+        if (viewer) data.names = names; // the viewer has no RupeeVest stock list, so it matches by company name
         return data;
     }
 
@@ -736,7 +773,7 @@
             bar.id = "mmr-30d-bar";
             bar.style.cssText = "margin:6px 0;padding:6px 10px;background:#f6f9fc;border-left:4px solid #2d94e7;font-size:12px;line-height:1.6;color:#333;";
         }
-        const anchor = table.closest(".dataTables_wrapper") || table;
+        const anchor = (phone.matches && table.closest(".table-responsive")) || table.closest(".dataTables_wrapper") || table;
         if (bar.nextElementSibling !== anchor) anchor.before(bar);
         return bar;
     }
@@ -851,6 +888,38 @@
         return { rows, startPlugin, refreshPlugin };
     }
 
+    // No Tampermonkey: the person brings NSE's price list over, by bookmark or by copy and paste. Kept for 24 hours.
+    function askForPrices(table, error) {
+        const list = NSE_HOSTS[0] + NSE_MARKET + "#mmr=" + encodeURIComponent(location.href.split("#")[0]);
+        barMessage(table, `<strong>Add 30-day price change and contribution</strong> (once a day)<br>` +
+            `<a class="mmr-step" href="${esc(list)}" target="_blank" rel="noopener">1. Open NSE prices</a> ` +
+            (viewer ? "" : `then tap your <strong>MMR</strong> bookmark there. Or: `) +
+            `select all and copy that page, then paste it here:` +
+            `<textarea data-mmr30="paste" aria-label="Paste NSE prices here" placeholder="2. Paste NSE prices here"></textarea>` +
+            `<span style="color:#777;">If NSE shows an error, open <a href="${NSE_HOSTS[0] + NSE_PAGE}" target="_blank" rel="noopener" style="font-size:12px;">its market page</a> first, then try again.</span>` +
+            (error ? `<div style="color:${RED};"><strong>${esc(error)}</strong></div>` : ""));
+    }
+
+    function takePrices(text) {
+        const table = document.getElementById("stock_ret_data_1");
+        let data;
+        try { data = marketFrom(JSON.parse(text)); } catch (e) { return askForPrices(table, "That is not NSE's full price list. Select all on that page, copy, and paste again."); }
+        cacheSet("nse30:market", data, 24 * HOUR);
+        const kept = cacheGet("nse30:market");
+        if (!kept) return askForPrices(table, "This browser would not keep the prices (private window?).");
+        addContribution(table);
+    }
+
+    document.addEventListener("paste", event => {
+        if (!event.target.closest || !event.target.closest("[data-mmr30='paste']")) return;
+        event.preventDefault();
+        event.stopPropagation();
+        takePrices(event.clipboardData.getData("text/plain"));
+    }, true);
+    document.addEventListener("input", event => {
+        if (event.target.closest && event.target.closest("[data-mmr30='paste']") && event.target.value.length > 5000) takePrices(event.target.value);
+    });
+
     let contributionRun = 0;
     const decorated = new WeakMap(); // table -> { rows, info, refreshPlugin }
 
@@ -866,9 +935,11 @@
 
         let market, symbols;
         try {
-            [market, symbols] = await Promise.all([nseMarket(force), rvSymbols()]);
+            [market, symbols] = await Promise.all([nseMarket(force), viewer ? null : rvSymbols()]);
+            if (viewer) symbols = { code: {}, name: market.names || {} };
         } catch (e) {
             if (stale()) return;
+            if (e.message === "NEEDS_PRICES") return askForPrices(table);
             console.log("MMR: 30-day data failed:", e.message);
             barMessage(table, `30-day contribution not available: <strong>${esc(e.message)}</strong>. Open <a href="${nseBase + NSE_PAGE}" target="_blank" rel="noopener" style="font-size:12px;">NSE’s market page</a> once in this browser, then <a href="#" data-mmr30="refresh" style="font-size:12px;">try again</a>.`);
             return;
@@ -889,7 +960,8 @@
             row.pct = pct === undefined ? null : pct;
             row.single = false;
             row.reason = row.symbol ? "" : "Not matched to an NSE stock";
-            row.pending = row.pct === null && !!row.symbol && row.weight !== null;
+            row.pending = hasGM && row.pct === null && !!row.symbol && row.weight !== null;
+            if (!hasGM && row.symbol && row.pct === null) row.reason = "Not in NSE's 750-stock list (only Tampermonkey looks up the rest)";
         });
 
         const repaint = () => { paintRows(rows); paintBar(table, rows, state.info); };
@@ -919,6 +991,7 @@
         const link = event.target.closest && event.target.closest("[data-mmr30='refresh']");
         if (!link) return;
         event.preventDefault();
+        if (!hasGM) return askForPrices(document.getElementById("stock_ret_data_1"));
         addContribution(document.getElementById("stock_ret_data_1"), true);
     });
 
@@ -957,6 +1030,13 @@
             clearTimeout(timer);
             timer = setTimeout(setupPage, 300);
         }).observe(box, { childList: true });
+    }
+
+    // Viewer, or the bookmark on a page with no ?group=: the fund is already on screen.
+    if (viewer || !fund) {
+        watchForNewTable(equityTable());
+        if (equityTable()) setupPage();
+        return;
     }
 
     const startedAt = Date.now();

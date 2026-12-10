@@ -30,19 +30,12 @@
 <p>Same highlights, filters and popups in all three.</p>
 <div class="cards">
 <div class="card primary"><span class="tag">Your own computer</span><h3>Tampermonkey</h3><p>Runs by itself on every RupeeVest stock page and updates itself. Rules are kept safest here.</p><div class="actions"><a class="btn lime" href="#install">Install steps</a></div></div>
-<div class="card"><span class="tag">Phone, tablet, any browser</span><h3>One-tap bookmark</h3><p>Nothing to install. Save it once, then tap it on each RupeeVest stock page.</p><div class="actions"><a class="btn" href="#bookmark">Set it up</a></div></div>
+<div class="card"><span class="tag">Phone, tablet, any browser</span><h3>One-tap bookmark</h3><p>Nothing to install. Save it once, then tap it on each RupeeVest stock page.</p><div class="actions"><a class="btn" href="../anywhere/#bookmark">Set it up</a></div></div>
 <div class="card"><span class="tag">Work or borrowed computer</span><h3>Paste-in viewer</h3><p>For places that block extensions and bookmarks. Copy the RupeeVest page, paste it here.</p><div class="actions"><a class="btn" href="../viewer/">Open the viewer</a></div></div>
 </div>
 
 <h2 id="bookmark">One-tap bookmark</h2>
-<p>It loads the latest version each time, so there is nothing to update.</p>
-<p style="color:var(--muted)"><b style="color:var(--ink)">Computer:</b> drag this to your bookmarks bar: <a class="btn lime" id="bm" href="#bookmark">MMR toolkit</a></p>
-<ol class="steps">
-<li><b>Copy the code</b><button class="btn lime" id="copybm" type="button">Copy bookmark code</button><textarea id="bmcode" readonly rows="3" style="width:100%;margin-top:9px;background:#0a100e;color:var(--muted);border:1px solid #3b5048;border-radius:7px;font:16px ui-monospace,monospace"></textarea></li>
-<li><b>Bookmark this page</b>iPhone (Safari): Share → <i>Add Bookmark</i>. Android (Chrome): ⋮ → ☆.</li>
-<li><b>Edit that bookmark</b>Name it <b style="display:inline">MMR</b>, delete its web address, and paste the code there.</li>
-<li><b>Use it</b>On a RupeeVest stock page, iPhone: open Bookmarks and tap <b style="display:inline">MMR</b>. Android: type <b style="display:inline">MMR</b> in the address bar and tap the bookmark suggestion.</li>
-</ol>
+<p>One bookmark now runs every MMR tool. <a href="../anywhere/#bookmark">Set it up here</a>.</p>
 <div class="note"><b>Rules are kept per browser.</b> To carry yours to another device, use <i>Export rules</i> in the Rules panel, send yourself the file, and <i>Import rules</i> there.</div>
 
 <h2 id="install">Install in Brave (or Chrome)</h2>
@@ -80,18 +73,6 @@
 <tr><td>Sector / thematic funds</td><td>Funds whose names contain words like Banking, Fin Serv, BFSI, Defence, Pharma, Health, Technology, Infra, Housing, Consumption, Energy, PSU, MNC, Manufacturing, Business Cycle, Innovation, ESG, Services, Momentum or Quant Fund. <b>Shown</b> by default. Their buying follows their theme, so hiding them shows what diversified managers chose. The list deliberately uses “Banking”, not “Bank”, and “Quant Fund”, not “Quant”, so Bank of India and Quant Mutual Fund's diversified funds stay. Edit it in the panel.</td></tr>
 </table>
 
-<script>
-(function () {
-  var code = "javascript:(function(){if(document.getElementById('mmr-style')){var t=document.getElementById('mmr-toggle');if(t)t.click();return}if(!/(^|\\.)rupeevest\\.com$/.test(location.hostname)){location.href='https://www.rupeevest.com/Mutual-Fund-Holdings/132174';return}var s=document.createElement('script');s.src='https://ai-for-decision.github.io/MMR-Tools/toolkit/mmr-rupeevest-toolkit.user.js?t='+Date.now();s.onerror=function(){alert('This browser blocked the toolkit. Use the paste-in viewer: ai-for-decision.github.io/MMR-Tools/viewer/')};document.body.appendChild(s)})()";
-  var box = document.getElementById('bmcode'), btn = document.getElementById('copybm'), bm = document.getElementById('bm');
-  box.value = code; bm.href = code;
-  bm.addEventListener('click', function (e) { e.preventDefault(); alert('Drag this button to your bookmarks bar. On a phone, use the four steps below it.'); });
-  btn.addEventListener('click', function () {
-    var ok = function () { btn.textContent = 'Copied ✓'; }, old = function () { box.focus(); box.select(); box.setSelectionRange(0, code.length); if (document.execCommand('copy')) ok(); };
-    if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(code).then(ok, old); else old();
-  });
-})();
-</script>
 <footer><span><a href="../">← All MMR tools</a></span><span>Version 2.5 · <a href="mmr-rupeevest-toolkit.user.js">script source</a></span></footer>
 </div>
 </body></html>

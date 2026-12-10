@@ -9,6 +9,8 @@ Website: **https://ai-for-decision.github.io/MMR-Tools/** (GitHub Pages, served 
 | `editor/classic.html` | The original v5 cover editor, unchanged. The monthly editor is built from it. |
 | `toolkit/mmr-rupeevest-toolkit.user.js` | Tampermonkey script for RupeeVest stock pages. It replaces Rule Highlighter v1.3 and MoM Hover v1.2 and updates itself from the website. |
 | `toolkit/index.html` | Set-up guide: Tampermonkey, or the one-tap bookmark for phones and any browser. |
+| `ranker/` | Tampermonkey script for the RupeeVest Screener: your fund groups and default columns. |
+| `anywhere/`, `mmr.js` | Using every tool without Tampermonkey: one bookmark that runs the right tool for the page. |
 | `mf-holdings/` | Tampermonkey script for RupeeVest fund pages (all holdings of one fund, NSE 30-day change, contribution), with quick links per fund. |
 | `viewer/` | Paste-in viewer for places that block extensions and bookmarks: paste a copied RupeeVest page and the same toolkit runs on it. |
 | `src/editor/` | Source of the editor additions (`thumb.js`, `thumb.css`, `pack.js`) and `build.py`. |

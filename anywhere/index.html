@@ -1,0 +1,59 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Use anywhere · MMR monthly tools</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='14' fill='%23070b0a'/%3E%3Ctext x='32' y='43' font-family='Arial' font-weight='700' font-size='30' text-anchor='middle' fill='%23edf2ec'%3EM%3Ctspan fill='%23b5e000'%3ER%3C/tspan%3E%3C/text%3E%3C/svg%3E">
+<link rel="stylesheet" href="../assets/site.css">
+<style>.grp{font-size:15px;margin:20px 0 8px}.links{display:flex;flex-wrap:wrap;gap:8px}</style>
+</head><body>
+<div class="wrap">
+<header class="site"><a class="brand" href="../"><b>MM<span>R</span></b><span><small>Mutual Fund &amp; Market Review</small>Monthly tools</span></a>
+<nav><a href="../">Home</a><a href="../editor/">Editor</a><a href="../anywhere/" aria-current="page">Use anywhere</a></nav></header>
+
+<h1>Use MMR anywhere: <em>phone, tablet or a locked-down computer.</em></h1>
+<p class="lead">The same three tools, with or without Tampermonkey. Pick the first one your device allows.</p>
+<div class="cards">
+<div class="card primary"><span class="tag">Best: your own computer</span><h3>1. Tampermonkey</h3><p>Runs by itself and updates itself. Install each once.</p><div class="actions"><a class="btn lime" href="../toolkit/mmr-rupeevest-toolkit.user.js">Stock toolkit</a><a class="btn" href="../mf-holdings/mmr-mf-holdings.user.js">MF Holdings</a><a class="btn" href="../ranker/mmr-ranker.user.js">Ranker</a></div></div>
+<div class="card"><span class="tag">Phone, tablet, any browser</span><h3>2. One bookmark</h3><p>Nothing to install. One tap runs the right tool for the page you are on.</p><div class="actions"><a class="btn" href="#bookmark">Set it up</a></div></div>
+<div class="card"><span class="tag">Bookmarks blocked too</span><h3>3. Paste-in viewer</h3><p>Copy a RupeeVest page or download its file, and open it here.</p><div class="actions"><a class="btn" href="../viewer/">Open the viewer</a></div></div>
+</div>
+<h2 id="bookmark">One bookmark for everything</h2>
+<p>It loads the latest version each time, so there is nothing to update.</p>
+<p style="color:var(--muted)"><b style="color:var(--ink)">Computer:</b> drag this to your bookmarks bar: <a class="btn lime" id="bm" href="#bookmark">MMR</a></p>
+<ol class="steps">
+<li><b>Copy the code</b><button class="btn lime" id="copybm" type="button">Copy bookmark code</button><textarea id="bmcode" readonly rows="3" style="width:100%;margin-top:9px;background:#0a100e;color:var(--muted);border:1px solid #3b5048;border-radius:7px;font:16px ui-monospace,monospace"></textarea></li>
+<li><b>Bookmark this page</b>iPhone (Safari): Share → <i>Add Bookmark</i>. Android (Chrome): ⋮ → ☆.</li>
+<li><b>Edit that bookmark</b>Name it <b style="display:inline">MMR</b>, delete its web address, and paste the code there.</li>
+<li><b>Use it</b>On any RupeeVest page, iPhone: open Bookmarks and tap <b style="display:inline">MMR</b>. Android: type <b style="display:inline">MMR</b> in the address bar and tap the bookmark.</li>
+</ol>
+
+<div class="note"><b>30-day prices without Tampermonkey.</b> MF Holdings asks for these once a day: tap <i>Open NSE prices</i>, then tap <b style="display:inline">MMR</b> on that page. It brings you back with the prices; tap <b style="display:inline">MMR</b> once more. Stocks outside NSE's 750-stock list show — this way.</div>
+<div class="note"><b>On a work computer,</b> check that your workplace is happy with bookmarks that run on websites. The viewer runs nothing on RupeeVest.</div>
+
+<h2>What works where</h2>
+<div style="overflow-x:auto"><table>
+<tr><th>Tool</th><th>Tampermonkey</th><th>Bookmark</th><th>Viewer</th></tr>
+<tr><td>Stock toolkit</td><td>✓</td><td>✓</td><td>✓</td></tr>
+<tr><td>MF Holdings: share and weight changes</td><td>✓</td><td>✓</td><td>✓</td></tr>
+<tr><td>MF Holdings: 30-day contribution</td><td>✓ automatic</td><td>✓ one extra step a day</td><td>✓ paste NSE prices</td></tr>
+<tr><td>Ranker</td><td>✓</td><td>✓</td><td>✓ from Download file</td></tr>
+</table></div>
+
+<h2 id="open">Rank a group</h2>
+<p>Opens RupeeVest. With the bookmark, tap it once the page has loaded.</p>
+<div class="links"><a class="btn" target="_blank" rel="noopener" href="https://www.rupeevest.com/Mutual-Funds-India/Screener?group=focused">Focused</a><a class="btn" target="_blank" rel="noopener" href="https://www.rupeevest.com/Mutual-Funds-India/Screener?group=largemid">Large &amp; mid cap</a><a class="btn" target="_blank" rel="noopener" href="https://www.rupeevest.com/Mutual-Funds-India/Screener?group=midcap">Mid cap</a><a class="btn" target="_blank" rel="noopener" href="https://www.rupeevest.com/Mutual-Funds-India/Screener?group=smallcap">Small cap</a><a class="btn" target="_blank" rel="noopener" href="https://www.rupeevest.com/Mutual-Funds-India/Screener?group=flexicap">Flexi cap</a><a class="btn" target="_blank" rel="noopener" href="https://www.rupeevest.com/Mutual-Funds-India/Screener?group=multiasset">Multi asset</a><a class="btn" target="_blank" rel="noopener" href="https://www.rupeevest.com/Mutual-Funds-India/Screener?group=innovation">Innovation</a></div>
+
+<h2>Open a fund</h2>
+<p>Month-on-month changes and what helped or hurt.</p>
+<h3 class="grp">Focused</h3><div class="links"><a class="btn" target="_blank" rel="noopener" href="https://www.rupeevest.com/Mutual-Fund-Portfolio-Tracker?group=focused1">Axis Focused</a><a class="btn" target="_blank" rel="noopener" href="https://www.rupeevest.com/Mutual-Fund-Portfolio-Tracker?group=focused2">Invesco Focused</a><a class="btn" target="_blank" rel="noopener" href="https://www.rupeevest.com/Mutual-Fund-Portfolio-Tracker?group=focused3">SBI Focused</a><a class="btn" target="_blank" rel="noopener" href="https://www.rupeevest.com/Mutual-Fund-Portfolio-Tracker?group=focused4">Bandhan Focused</a></div>
+<h3 class="grp">Large &amp; mid cap</h3><div class="links"><a class="btn" target="_blank" rel="noopener" href="https://www.rupeevest.com/Mutual-Fund-Portfolio-Tracker?group=lm1">Axis Large &amp; Mid Cap</a><a class="btn" target="_blank" rel="noopener" href="https://www.rupeevest.com/Mutual-Fund-Portfolio-Tracker?group=lm2">Bajaj Finserv Large &amp; Mid Cap</a></div>
+<h3 class="grp">Mid cap</h3><div class="links"><a class="btn" target="_blank" rel="noopener" href="https://www.rupeevest.com/Mutual-Fund-Portfolio-Tracker?group=mid1">Axis Midcap</a><a class="btn" target="_blank" rel="noopener" href="https://www.rupeevest.com/Mutual-Fund-Portfolio-Tracker?group=mid2">Invesco Midcap</a><a class="btn" target="_blank" rel="noopener" href="https://www.rupeevest.com/Mutual-Fund-Portfolio-Tracker?group=mid3">HSBC Midcap</a></div>
+<h3 class="grp">Small cap</h3><div class="links"><a class="btn" target="_blank" rel="noopener" href="https://www.rupeevest.com/Mutual-Fund-Portfolio-Tracker?group=small1">Axis Small Cap</a><a class="btn" target="_blank" rel="noopener" href="https://www.rupeevest.com/Mutual-Fund-Portfolio-Tracker?group=small2">TrustMF Small Cap</a><a class="btn" target="_blank" rel="noopener" href="https://www.rupeevest.com/Mutual-Fund-Portfolio-Tracker?group=small3">Quantum Small Cap</a><a class="btn" target="_blank" rel="noopener" href="https://www.rupeevest.com/Mutual-Fund-Portfolio-Tracker?group=small4">Bandhan Small Cap</a></div>
+<h3 class="grp">Flexi cap</h3><div class="links"><a class="btn" target="_blank" rel="noopener" href="https://www.rupeevest.com/Mutual-Fund-Portfolio-Tracker?group=flexi1">Parag Parikh Flexi Cap</a><a class="btn" target="_blank" rel="noopener" href="https://www.rupeevest.com/Mutual-Fund-Portfolio-Tracker?group=flexi2">Helios Flexi Cap</a></div>
+<h3 class="grp">Multi asset</h3><div class="links"><a class="btn" target="_blank" rel="noopener" href="https://www.rupeevest.com/Mutual-Fund-Portfolio-Tracker?group=multi1">Quant Multi Asset</a><a class="btn" target="_blank" rel="noopener" href="https://www.rupeevest.com/Mutual-Fund-Portfolio-Tracker?group=multi2">DSP Multi Asset</a></div>
+<h3 class="grp">Innovation</h3><div class="links"><a class="btn" target="_blank" rel="noopener" href="https://www.rupeevest.com/Mutual-Fund-Portfolio-Tracker?group=innovation1">Axis Innovation</a><a class="btn" target="_blank" rel="noopener" href="https://www.rupeevest.com/Mutual-Fund-Portfolio-Tracker?group=innovation2">SBI Innovative Opportunities</a><a class="btn" target="_blank" rel="noopener" href="https://www.rupeevest.com/Mutual-Fund-Portfolio-Tracker?group=innovation3">UTI Innovation</a><a class="btn" target="_blank" rel="noopener" href="https://www.rupeevest.com/Mutual-Fund-Portfolio-Tracker?group=innovation4">Union Innovation</a><a class="btn" target="_blank" rel="noopener" href="https://www.rupeevest.com/Mutual-Fund-Portfolio-Tracker?group=innovation5">Bandhan Innovation</a></div>
+
+
+<footer><span><a href="../">← All MMR tools</a></span><span><a href="https://github.com/ai-for-decision/MMR-Tools">Source on GitHub</a></span></footer>
+</div>
+<script src="../assets/bookmark.js"></script>
+</body></html>

@@ -69,13 +69,13 @@ const same = (a, b) => ['increase', 'decrease', 'new', 'exit', 'passive', 'shown
   const fresh = async () => { const p = await (await ch.newContext(phone())).newPage(); await p.goto(base + 'viewer/'); return p; };
   let t = await fresh(); await t.fill('#box', text); await t.waitForFunction(() => window.MMRToolkit && window.MMRToolkit.stats().counts, null, { timeout: 8000 }).catch(() => {}); await t.waitForTimeout(800);
   check('plain-text paste (no formatting) gives the same numbers', await t.evaluate(() => !!window.MMRToolkit) && same(await counts(t), ref), await t.textContent('#msg'));
-  t = await fresh(); await t.fill('#box', 'hello world '.repeat(60)); await t.waitForTimeout(300); check('wrong paste: clear message, nothing shown', /No fund holdings found/.test(await t.textContent('#msg')) && await t.locator('#view').isHidden());
+  t = await fresh(); await t.fill('#box', 'hello world '.repeat(60)); await t.waitForTimeout(300); check('wrong paste: clear message, nothing shown', /No holdings found/.test(await t.textContent('#msg')) && await t.locator('#view').isHidden());
   t = await fresh(); await t.fill('#box', text.replace(/Sep-26/g, '')); await t.waitForTimeout(300); check('missing month heading: refuses rather than guesses', /nothing was loaded/.test(await t.textContent('#msg')) && await t.locator('#view').isHidden(), await t.textContent('#msg'));
   t = await fresh(); const cut = text.split('\n').filter((l, i, a) => !/Nippon/.test(l)).join('\n'); await t.fill('#box', cut); await t.waitForTimeout(500); const cm = await t.textContent('#msg'); check('part of the page missing: says so', !/Showing 1 to/.test(cut) || /but the page said 812/.test(cm), cm);
   t = await fresh(); await t.setInputFiles('#file', { name: 'x.html', mimeType: 'text/html', buffer: Buffer.from(FIX.replace('SBI Nifty 50 ETF</a>', '<img src=x onerror="window.__bad=1">SBI Nifty 50 ETF</a><script>window.__bad=1</script>')) }); await t.waitForTimeout(900); check('code hidden in a saved page never runs', await t.evaluate(() => window.__bad === undefined));
 
   console.log('Bookmark');
-  const kit = await (await ch.newContext(phone())).newPage(); await kit.goto(base + 'toolkit/'); const code = await kit.inputValue('#bmcode');
+  const kit = await (await ch.newContext(phone())).newPage(); await kit.goto(base + 'anywhere/'); const code = await kit.inputValue('#bmcode');
   check('install page fits a phone', await kit.evaluate(() => document.documentElement.scrollWidth <= innerWidth), String(await kit.evaluate(() => document.documentElement.scrollWidth)));
   const run = (p) => p.evaluate(c => { (0, eval)(decodeURIComponent(c.replace(/^javascript:/, ''))); }, code);
   const twice = await (await ch.newContext()).newPage(); await twice.goto('file://' + path.join(__dirname, 'fixtures/icici_bank.html')); await twice.addScriptTag({ content: SCRIPT }); await twice.waitForTimeout(600); await twice.addScriptTag({ content: SCRIPT }); await twice.waitForTimeout(600);
