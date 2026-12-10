@@ -1,59 +1,116 @@
 <!doctype html>
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<title>Use anywhere · MMR monthly tools</title>
+<title>MMR</title>
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='14' fill='%23070b0a'/%3E%3Ctext x='32' y='43' font-family='Arial' font-weight='700' font-size='30' text-anchor='middle' fill='%23edf2ec'%3EM%3Ctspan fill='%23b5e000'%3ER%3C/tspan%3E%3C/text%3E%3C/svg%3E">
 <link rel="stylesheet" href="../assets/site.css">
-<style>.grp{font-size:15px;margin:20px 0 8px}.links{display:flex;flex-wrap:wrap;gap:8px}</style>
+<style>
+.wrap{max-width:760px}h1{font-size:clamp(34px,6vw,48px)}.lead,p,li,summary{font-size:19px;line-height:1.55}.lead{color:var(--ink)}
+h2{font-size:27px;margin:44px 0 14px}.pick{display:grid;grid-template-columns:repeat(3,1fr);gap:10px}
+.pick button{min-height:68px;border:2px solid #3b5048;border-radius:12px;background:#172420;color:var(--ink);font:700 19px system-ui;cursor:pointer;padding:8px}
+.pick button[aria-pressed=true]{background:var(--lime);border-color:var(--lime);color:#0b1304}
+.tip{border-left:4px solid var(--lime);padding:6px 14px;margin:22px 0 0}
+ol.steps{display:block;margin:18px 0;padding:0}ol.steps>li{margin:0 0 12px;padding:20px 20px 20px 70px;font-size:19px;color:var(--ink)}
+ol.steps>li>b:first-child{display:block;font-size:21px;margin-bottom:5px}.steps li b{display:inline}
+.big{min-height:58px;font-size:21px;padding:10px 28px;box-sizing:border-box}.steps .btn{margin-top:8px}
+.ic{width:30px;height:30px;padding:3px;vertical-align:-9px;border:1px solid #3b5048;border-radius:7px;color:var(--lime);background:#0a100e}
+.key{display:inline-block!important;min-width:26px;text-align:center;border:1px solid #3b5048;border-radius:7px;padding:0 6px;background:#0a100e;color:var(--lime)}
+details{border:1px solid #26332d;border-radius:12px;margin:0 0 12px;padding:0 18px;background:#0f1613}summary{min-height:60px;display:flex;align-items:center;gap:10px;cursor:pointer;font-weight:700;list-style:none}summary::-webkit-details-marker{display:none}summary::before{content:"▸";color:var(--lime)}details[open]>summary::before{content:"▾"}details[open]{padding-bottom:18px}
+.open .btn.big{width:100%;margin-bottom:12px;flex-wrap:wrap}.open .btn small{font-weight:400;color:var(--muted)}
+.grp{font-size:18px;margin:18px 0 8px}.links{display:flex;flex-wrap:wrap;gap:10px}.links .btn{min-height:48px;font-size:17px}
+.good{border:2px solid var(--lime);border-radius:14px;padding:18px 20px;font-size:22px;background:#16230f}.good b{color:var(--lime)}a{color:var(--lime)}.btn{color:var(--ink)}.btn.lime{color:#0b1304}
+#bmcode{width:100%;box-sizing:border-box;background:#0a100e;color:var(--muted);border:1px solid #3b5048;border-radius:7px;font:16px ui-monospace,monospace}
+@media(max-width:560px){.pick{grid-template-columns:1fr}.pick button{min-height:58px}ol.steps>li{padding:18px 16px 18px 62px}.steps .big{width:100%;justify-content:center}}
+ol.steps>li::before{top:22px!important}</style>
 </head><body>
 <div class="wrap">
 <header class="site"><a class="brand" href="../"><b>MM<span>R</span></b><span><small>Mutual Fund &amp; Market Review</small>Monthly tools</span></a>
 <nav><a href="../">Home</a><a href="../editor/">Editor</a><a href="../anywhere/" aria-current="page">Use anywhere</a></nav></header>
 
-<h1>Use MMR anywhere: <em>phone, tablet or a locked-down computer.</em></h1>
-<p class="lead">The same three tools, with or without Tampermonkey. Pick the first one your device allows.</p>
-<div class="cards">
-<div class="card primary"><span class="tag">Best: your own computer</span><h3>1. Tampermonkey</h3><p>Runs by itself and updates itself. Install each once.</p><div class="actions"><a class="btn lime" href="../toolkit/mmr-rupeevest-toolkit.user.js">Stock toolkit</a><a class="btn" href="../mf-holdings/mmr-mf-holdings.user.js">MF Holdings</a><a class="btn" href="../ranker/mmr-ranker.user.js">Ranker</a></div></div>
-<div class="card"><span class="tag">Phone, tablet, any browser</span><h3>2. One bookmark</h3><p>Nothing to install. One tap runs the right tool for the page you are on.</p><div class="actions"><a class="btn" href="#bookmark">Set it up</a></div></div>
-<div class="card"><span class="tag">Bookmarks blocked too</span><h3>3. Paste-in viewer</h3><p>Copy a RupeeVest page or download its file, and open it here.</p><div class="actions"><a class="btn" href="../viewer/">Open the viewer</a></div></div>
+<h1>Set up MMR <em>in 2 minutes</em></h1>
+<p class="lead">You do this <b>once</b>. After that, it works on every RupeeVest page. Nothing to install.</p>
+<div class="good" id="worked" hidden><b>✓ It works!</b> MMR is ready on this device. <a href="#use">See how to use it ↓</a></div>
+
+<h2 id="bookmark">What are you using?</h2>
+<div class="pick" role="group" aria-label="Your device">
+<button type="button" data-dev="iphone" aria-pressed="false">iPhone or iPad</button>
+<button type="button" data-dev="android" aria-pressed="false">Android phone</button>
+<button type="button" data-dev="computer" aria-pressed="false">Computer</button>
 </div>
-<h2 id="bookmark">One bookmark for everything</h2>
-<p>It loads the latest version each time, so there is nothing to update.</p>
-<p style="color:var(--muted)"><b style="color:var(--ink)">Computer:</b> drag this to your bookmarks bar: <a class="btn lime" id="bm" href="#bookmark">MMR</a></p>
+
+<section id="iphone" data-panel hidden>
+<p class="tip">Open this page in <b>Safari</b> (the blue compass) before you start.</p>
 <ol class="steps">
-<li><b>Copy the code</b><button class="btn lime" id="copybm" type="button">Copy bookmark code</button><textarea id="bmcode" readonly rows="3" style="width:100%;margin-top:9px;background:#0a100e;color:var(--muted);border:1px solid #3b5048;border-radius:7px;font:16px ui-monospace,monospace"></textarea></li>
-<li><b>Bookmark this page</b>iPhone (Safari): Share → <i>Add Bookmark</i>. Android (Chrome): ⋮ → ☆.</li>
-<li><b>Edit that bookmark</b>Name it <b style="display:inline">MMR</b>, delete its web address, and paste the code there.</li>
-<li><b>Use it</b>On any RupeeVest page, iPhone: open Bookmarks and tap <b style="display:inline">MMR</b>. Android: type <b style="display:inline">MMR</b> in the address bar and tap the bookmark.</li>
+<li><b>Tap this green button</b><button class="btn lime big copybm" type="button">Copy</button></li>
+<li><b>Save this page</b>Tap the Share button <svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 15V3m0 0L8 7m4-4 4 4M7 10H5v11h14V10h-2"/></svg>. Can't see it? Tap <b class="key">⋯</b> first.<br>Scroll down, tap <b>Add Bookmark</b>, then <b>Save</b>.</li>
+<li><b>Open your bookmarks</b>Tap the book <svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 6c-2-2-5-2.500-9-2.500V18c4 0 7 .5 9 2.500 2-2 5-2.500 9-2.500V3.500c-4 0-7 .5-9 2.500zm0 0v14.500"/></svg>. Can't see it? Tap <b class="key">⋯</b>, then <b>Bookmarks</b>.<br>Tap <b>Edit</b>, then tap <b>MMR</b>.</li>
+<li><b>Swap the web address</b>You will see <b>MMR</b>, and under it a web address starting <b>https</b>.<br>Delete the web address. Hold your finger there and tap <b>Paste</b>. Tap <b>Done</b>.</li>
+<li><b>Check it worked</b>Come back to this page. Tap the book <svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 6c-2-2-5-2.500-9-2.500V18c4 0 7 .5 9 2.500 2-2 5-2.500 9-2.500V3.500c-4 0-7 .5-9 2.500zm0 0v14.500"/></svg> and then <b>MMR</b>. This page should come back with a big green tick.</li>
+</ol></section>
+
+<section id="android" data-panel hidden>
+<p class="tip">Open this page in <b>Chrome</b> before you start.</p>
+<ol class="steps">
+<li><b>Tap this green button</b><button class="btn lime big copybm" type="button">Copy</button></li>
+<li><b>Save this page</b>Tap the three dots <b class="key">⋮</b> at the top right, then tap the star <b class="key">☆</b>.</li>
+<li><b>Open your bookmarks</b>Tap <b class="key">⋮</b> again, then <b>Bookmarks</b>. Find <b>MMR</b>. Can't see it? Open <b>Mobile bookmarks</b>.<br>Tap the dots <b class="key">⋮</b> beside MMR, then <b>Edit</b>.</li>
+<li><b>Swap the web address</b>In the box named <b>URL</b>, delete everything. Hold your finger there and tap <b>Paste</b>.<br>Tap the back arrow to save.</li>
+<li><b>Check it worked</b>Come back to this page. Tap the web address at the top, type <b>MMR</b>, and tap the line with the star that says <b>MMR</b>. Do not press Enter. This page should come back with a big green tick.</li>
+</ol></section>
+
+<section id="computer" data-panel hidden>
+<ol class="steps">
+<li><b>Show your bookmarks bar</b>On a Mac, press <b class="key">⌘</b> <b class="key">Shift</b> <b class="key">B</b>. On Windows, press <b class="key">Ctrl</b> <b class="key">Shift</b> <b class="key">B</b>.</li>
+<li><b>Drag this green button up to that bar</b><a class="btn lime big" id="bm" href="#bookmark">MMR</a></li>
+<li><b>Check it worked</b>Click <b>MMR</b> in the bar. This page should come back with a big green tick.</li>
+</ol></section>
+
+<details><summary>It isn't working</summary>
+<p><b>The Copy button didn't copy?</b> Hold your finger on this code, tap Select All, then Copy:</p>
+<textarea id="bmcode" readonly rows="3" aria-label="Bookmark code"></textarea>
+<p><b>Tapping MMR opens a search page?</b> On Android, tap the line with the star, not Enter. On iPhone, do step 4 again.</p>
+<p><b>The pasted address doesn't start with “javascript:”?</b> Some phones remove that word. Type <b>javascript:</b> in front of what you pasted.</p>
+<p><b>Bookmarks are blocked,</b> as on some work computers? Use the <a href="../viewer/">paste-in viewer</a> instead. Check that your workplace allows either one.</p></details>
+
+<h2 id="use">How to use it every day</h2>
+<ol class="steps">
+<li><b>Open a RupeeVest page</b>Tap one of the buttons below.</li>
+<li><b>Wait until the table appears</b></li>
+<li><b>Tap MMR</b><span data-for="iphone">Tap the book <svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 6c-2-2-5-2.500-9-2.500V18c4 0 7 .5 9 2.500 2-2 5-2.500 9-2.500V3.500c-4 0-7 .5-9 2.500zm0 0v14.500"/></svg>, then <b>MMR</b>.</span><span data-for="android">Tap the web address at the top, type <b>MMR</b>, and tap the line with the star.</span><span data-for="computer">Click <b>MMR</b> in your bookmarks bar.</span></li>
 </ol>
 
-<div class="note"><b>30-day prices without Tampermonkey.</b> MF Holdings asks for these once a day: tap <i>Open NSE prices</i>, then tap <b style="display:inline">MMR</b> on that page. It brings you back with the prices; tap <b style="display:inline">MMR</b> once more. Stocks outside NSE's 750-stock list show — this way.</div>
-<div class="note"><b>On a work computer,</b> check that your workplace is happy with bookmarks that run on websites. The viewer runs nothing on RupeeVest.</div>
-
-<h2>What works where</h2>
-<div style="overflow-x:auto"><table>
-<tr><th>Tool</th><th>Tampermonkey</th><th>Bookmark</th><th>Viewer</th></tr>
-<tr><td>Stock toolkit</td><td>✓</td><td>✓</td><td>✓</td></tr>
-<tr><td>MF Holdings: share and weight changes</td><td>✓</td><td>✓</td><td>✓</td></tr>
-<tr><td>MF Holdings: 30-day contribution</td><td>✓ automatic</td><td>✓ one extra step a day</td><td>✓ paste NSE prices</td></tr>
-<tr><td>Ranker</td><td>✓</td><td>✓</td><td>✓ from Download file</td></tr>
-</table></div>
-
-<h2 id="open">Rank a group</h2>
-<p>Opens RupeeVest. With the bookmark, tap it once the page has loaded.</p>
-<div class="links"><a class="btn" target="_blank" rel="noopener" href="https://www.rupeevest.com/Mutual-Funds-India/Screener?group=focused">Focused</a><a class="btn" target="_blank" rel="noopener" href="https://www.rupeevest.com/Mutual-Funds-India/Screener?group=largemid">Large &amp; mid cap</a><a class="btn" target="_blank" rel="noopener" href="https://www.rupeevest.com/Mutual-Funds-India/Screener?group=midcap">Mid cap</a><a class="btn" target="_blank" rel="noopener" href="https://www.rupeevest.com/Mutual-Funds-India/Screener?group=smallcap">Small cap</a><a class="btn" target="_blank" rel="noopener" href="https://www.rupeevest.com/Mutual-Funds-India/Screener?group=flexicap">Flexi cap</a><a class="btn" target="_blank" rel="noopener" href="https://www.rupeevest.com/Mutual-Funds-India/Screener?group=multiasset">Multi asset</a><a class="btn" target="_blank" rel="noopener" href="https://www.rupeevest.com/Mutual-Funds-India/Screener?group=innovation">Innovation</a></div>
-
-<h2>Open a fund</h2>
-<p>Month-on-month changes and what helped or hurt.</p>
-<h3 class="grp">Focused</h3><div class="links"><a class="btn" target="_blank" rel="noopener" href="https://www.rupeevest.com/Mutual-Fund-Portfolio-Tracker?group=focused1">Axis Focused</a><a class="btn" target="_blank" rel="noopener" href="https://www.rupeevest.com/Mutual-Fund-Portfolio-Tracker?group=focused2">Invesco Focused</a><a class="btn" target="_blank" rel="noopener" href="https://www.rupeevest.com/Mutual-Fund-Portfolio-Tracker?group=focused3">SBI Focused</a><a class="btn" target="_blank" rel="noopener" href="https://www.rupeevest.com/Mutual-Fund-Portfolio-Tracker?group=focused4">Bandhan Focused</a></div>
+<h2 id="open">What do you want to see?</h2>
+<div class="open">
+<a class="btn big" target="_blank" rel="noopener" href="https://www.rupeevest.com/Mutual-Fund-Holdings/132174">Who bought or sold a stock <small>opens with ICICI Bank</small></a>
+<details><summary>The best funds in a group</summary><div class="links"><a class="btn" target="_blank" rel="noopener" href="https://www.rupeevest.com/Mutual-Funds-India/Screener?group=focused">Focused</a><a class="btn" target="_blank" rel="noopener" href="https://www.rupeevest.com/Mutual-Funds-India/Screener?group=largemid">Large &amp; mid cap</a><a class="btn" target="_blank" rel="noopener" href="https://www.rupeevest.com/Mutual-Funds-India/Screener?group=midcap">Mid cap</a><a class="btn" target="_blank" rel="noopener" href="https://www.rupeevest.com/Mutual-Funds-India/Screener?group=smallcap">Small cap</a><a class="btn" target="_blank" rel="noopener" href="https://www.rupeevest.com/Mutual-Funds-India/Screener?group=flexicap">Flexi cap</a><a class="btn" target="_blank" rel="noopener" href="https://www.rupeevest.com/Mutual-Funds-India/Screener?group=multiasset">Multi asset</a><a class="btn" target="_blank" rel="noopener" href="https://www.rupeevest.com/Mutual-Funds-India/Screener?group=innovation">Innovation</a></div></details>
+<details><summary>What one fund bought and sold</summary><h3 class="grp">Focused</h3><div class="links"><a class="btn" target="_blank" rel="noopener" href="https://www.rupeevest.com/Mutual-Fund-Portfolio-Tracker?group=focused1">Axis Focused</a><a class="btn" target="_blank" rel="noopener" href="https://www.rupeevest.com/Mutual-Fund-Portfolio-Tracker?group=focused2">Invesco Focused</a><a class="btn" target="_blank" rel="noopener" href="https://www.rupeevest.com/Mutual-Fund-Portfolio-Tracker?group=focused3">SBI Focused</a><a class="btn" target="_blank" rel="noopener" href="https://www.rupeevest.com/Mutual-Fund-Portfolio-Tracker?group=focused4">Bandhan Focused</a></div>
 <h3 class="grp">Large &amp; mid cap</h3><div class="links"><a class="btn" target="_blank" rel="noopener" href="https://www.rupeevest.com/Mutual-Fund-Portfolio-Tracker?group=lm1">Axis Large &amp; Mid Cap</a><a class="btn" target="_blank" rel="noopener" href="https://www.rupeevest.com/Mutual-Fund-Portfolio-Tracker?group=lm2">Bajaj Finserv Large &amp; Mid Cap</a></div>
 <h3 class="grp">Mid cap</h3><div class="links"><a class="btn" target="_blank" rel="noopener" href="https://www.rupeevest.com/Mutual-Fund-Portfolio-Tracker?group=mid1">Axis Midcap</a><a class="btn" target="_blank" rel="noopener" href="https://www.rupeevest.com/Mutual-Fund-Portfolio-Tracker?group=mid2">Invesco Midcap</a><a class="btn" target="_blank" rel="noopener" href="https://www.rupeevest.com/Mutual-Fund-Portfolio-Tracker?group=mid3">HSBC Midcap</a></div>
 <h3 class="grp">Small cap</h3><div class="links"><a class="btn" target="_blank" rel="noopener" href="https://www.rupeevest.com/Mutual-Fund-Portfolio-Tracker?group=small1">Axis Small Cap</a><a class="btn" target="_blank" rel="noopener" href="https://www.rupeevest.com/Mutual-Fund-Portfolio-Tracker?group=small2">TrustMF Small Cap</a><a class="btn" target="_blank" rel="noopener" href="https://www.rupeevest.com/Mutual-Fund-Portfolio-Tracker?group=small3">Quantum Small Cap</a><a class="btn" target="_blank" rel="noopener" href="https://www.rupeevest.com/Mutual-Fund-Portfolio-Tracker?group=small4">Bandhan Small Cap</a></div>
 <h3 class="grp">Flexi cap</h3><div class="links"><a class="btn" target="_blank" rel="noopener" href="https://www.rupeevest.com/Mutual-Fund-Portfolio-Tracker?group=flexi1">Parag Parikh Flexi Cap</a><a class="btn" target="_blank" rel="noopener" href="https://www.rupeevest.com/Mutual-Fund-Portfolio-Tracker?group=flexi2">Helios Flexi Cap</a></div>
 <h3 class="grp">Multi asset</h3><div class="links"><a class="btn" target="_blank" rel="noopener" href="https://www.rupeevest.com/Mutual-Fund-Portfolio-Tracker?group=multi1">Quant Multi Asset</a><a class="btn" target="_blank" rel="noopener" href="https://www.rupeevest.com/Mutual-Fund-Portfolio-Tracker?group=multi2">DSP Multi Asset</a></div>
-<h3 class="grp">Innovation</h3><div class="links"><a class="btn" target="_blank" rel="noopener" href="https://www.rupeevest.com/Mutual-Fund-Portfolio-Tracker?group=innovation1">Axis Innovation</a><a class="btn" target="_blank" rel="noopener" href="https://www.rupeevest.com/Mutual-Fund-Portfolio-Tracker?group=innovation2">SBI Innovative Opportunities</a><a class="btn" target="_blank" rel="noopener" href="https://www.rupeevest.com/Mutual-Fund-Portfolio-Tracker?group=innovation3">UTI Innovation</a><a class="btn" target="_blank" rel="noopener" href="https://www.rupeevest.com/Mutual-Fund-Portfolio-Tracker?group=innovation4">Union Innovation</a><a class="btn" target="_blank" rel="noopener" href="https://www.rupeevest.com/Mutual-Fund-Portfolio-Tracker?group=innovation5">Bandhan Innovation</a></div>
+<h3 class="grp">Innovation</h3><div class="links"><a class="btn" target="_blank" rel="noopener" href="https://www.rupeevest.com/Mutual-Fund-Portfolio-Tracker?group=innovation1">Axis Innovation</a><a class="btn" target="_blank" rel="noopener" href="https://www.rupeevest.com/Mutual-Fund-Portfolio-Tracker?group=innovation2">SBI Innovative Opportunities</a><a class="btn" target="_blank" rel="noopener" href="https://www.rupeevest.com/Mutual-Fund-Portfolio-Tracker?group=innovation3">UTI Innovation</a><a class="btn" target="_blank" rel="noopener" href="https://www.rupeevest.com/Mutual-Fund-Portfolio-Tracker?group=innovation4">Union Innovation</a><a class="btn" target="_blank" rel="noopener" href="https://www.rupeevest.com/Mutual-Fund-Portfolio-Tracker?group=innovation5">Bandhan Innovation</a></div></details>
+</div>
 
+<h2>More help</h2>
+<details><summary>Show 30-day price changes</summary><p>Only for “What one fund bought and sold”. Do this once a day.</p><ol class="steps"><li><b>Tap “Open NSE prices”</b>It is above the fund's table. A page full of plain text opens. That is correct.</li><li><b>Tap MMR on that page</b>You go back to the fund.</li><li><b>Tap MMR once more</b>The price changes appear. A dash — means there is no price for that stock.</li></ol></details>
+<details><summary>Use Tampermonkey on a computer</summary><p>Already have Tampermonkey? Then skip the bookmark. Install each of these once, and they run and update themselves.</p><div class="links"><a class="btn" href="../toolkit/mmr-rupeevest-toolkit.user.js">Stock toolkit</a><a class="btn" href="../mf-holdings/mmr-mf-holdings.user.js">MF Holdings</a><a class="btn" href="../ranker/mmr-ranker.user.js">Ranker</a></div></details>
 
 <footer><span><a href="../">← All MMR tools</a></span><span><a href="https://github.com/ai-for-decision/MMR-Tools">Source on GitHub</a></span></footer>
 </div>
 <script src="../assets/bookmark.js"></script>
+<script>
+(function () { // show only the steps for this device
+  var ua = navigator.userAgent, dev = /Android/i.test(ua) ? 'android' : /iPhone|iPad|iPod/.test(ua) || (/Mac/.test(ua) && navigator.maxTouchPoints > 1) ? 'iphone' : 'computer';
+  function show(d) {
+    document.querySelectorAll('[data-dev]').forEach(function (b) { b.setAttribute('aria-pressed', b.dataset.dev === d); });
+    document.querySelectorAll('[data-panel]').forEach(function (x) { x.hidden = x.id !== d; });
+    document.querySelectorAll('[data-for]').forEach(function (x) { x.hidden = x.dataset.for !== d; });
+  }
+  document.querySelectorAll('[data-dev]').forEach(function (b) { b.onclick = function () { show(b.dataset.dev); }; });
+  show(dev);
+  if (/[?&]ok=1/.test(location.search)) { // the bookmark brought them here: it works
+    document.getElementById('worked').hidden = false; history.replaceState(null, '', location.pathname);
+  }
+})();
+</script>
 </body></html>
