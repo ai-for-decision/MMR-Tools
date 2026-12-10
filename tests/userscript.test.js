@@ -345,7 +345,7 @@ async function reference(page, passiveTerms) {
   await setSw('focus', false); await setSw('hidePassive', false); b = await onScreen();
   check('passive Shown: counts go up and the line says "incl. … passive", never calls them active', b.pills[0] > a.pills[0] && /incl\. \d+ passive/.test(b.sub) && !/active/.test(b.sub), b.sub);
   await setSw('hidePassive', true);
-  check('scoreboard shows the running version, so an old install is easy to spot', await page.evaluate(() => document.querySelector('#mmr-scoreboard small').textContent.includes('v' + window.MMRToolkit.version)));
+  check('scoreboard shows the running version, so an old install is easy to spot', await page.evaluate(() => document.querySelector('#mmr-scoreboard .mmr-ver').textContent.includes('v' + window.MMRToolkit.version)));
   await setSw('focus', true);
   const mv = await page.evaluate(() => window.MMRToolkit.movesExport());
   check('moves download still counts every active fund (not only the highlighted ones)', mv.counts.bought === ref.increase && mv.counts.new === ref.new, JSON.stringify(mv.counts));
@@ -437,6 +437,21 @@ async function reference(page, passiveTerms) {
   await page.locator('#mmr-scoreboard').scrollIntoViewIfNeeded(); await page.screenshot({ path: path.join(OUT, 'amc-phone.png') });
   check('no page errors', errors.length === 0, errors.join(' | '));
   await ctx.close();
+
+  console.log('6e. The scoreboard never jumps when a switch changes');
+  for (const [w, label] of [[1500, 'wide'], [1300, 'laptop'], [1000, 'narrow'], [390, 'phone']]) {
+    gm.store = {};
+    ({ ctx, page, errors } = await openPage(browser, { viewport: { width: w, height: 900 } }));
+    const spots = () => page.evaluate(() => { const sb = document.getElementById('mmr-scoreboard'), t = sb.getBoundingClientRect(); return JSON.stringify({ h: Math.round(t.height), p: [...sb.querySelectorAll('.mmr-main,.mmr-switch,.mmr-rules')].map(e => { const b = e.getBoundingClientRect(); return [Math.round(b.left - t.left), Math.round(b.top - t.top), Math.round(b.width)]; }) }); });
+    const start = await spots(); const moved = [];
+    const set = async (k, val) => { await page.evaluate(([k, val]) => { const b = document.querySelector(`#mmr-scoreboard .mmr-switch [data-set=${k}][data-val=${val}]`); b.click(); }, [k, val]); await page.waitForTimeout(250); if (await spots() !== start) moved.push(k + '=' + val); };
+    await set('hidePassive', false); await set('hideThematic', true); await set('focus', true); await set('highlights', false); await set('hidePassive', true); await set('focus', false);
+    await page.evaluate(() => document.querySelector('#mmr-scoreboard [data-act=amc]').click()); await page.waitForTimeout(200);
+    for (const a of ['HDFC', 'PPFAS (Parag Parikh)', 'Aditya Birla SL', 'Baroda BNP Paribas']) { await page.evaluate(a => document.querySelector(`#mmr-amc [data-amc="${a}"]`).click(), a); await page.waitForTimeout(250); if (await spots() !== start) moved.push(a); }
+    check(`${label} (${w}px): counts and switches stay exactly where they were`, moved.length === 0, moved.join(', ') + ' ' + start + ' → ' + await spots());
+    await page.locator('#mmr-scoreboard').screenshot({ path: path.join(OUT, `sb-${w}.png`) });
+    await ctx.close();
+  }
 
   console.log('7. Without Tampermonkey storage (fallback)');
   gm.store = {};

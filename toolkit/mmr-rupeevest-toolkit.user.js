@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         MMR RupeeVest Toolkit (rule highlights + MoM hover)
 // @namespace    https://www.rupeevest.com/
-// @version      2.6.0
+// @version      2.6.1
 // @homepageURL  https://ai-for-decision.github.io/MMR-Tools/toolkit/
 // @updateURL    https://ai-for-decision.github.io/MMR-Tools/toolkit/mmr-rupeevest-toolkit.user.js
 // @downloadURL  https://ai-for-decision.github.io/MMR-Tools/toolkit/mmr-rupeevest-toolkit.user.js
@@ -22,7 +22,7 @@
 // Already running here (e.g. Tampermonkey is on and the bookmark was tapped too): open its panel, never run twice.
 if (document.getElementById('mmr-style')) { const t = document.getElementById('mmr-toggle'); if (t) t.click(); return; }
 
-const VERSION = '2.6.0';
+const VERSION = '2.6.1';
 const KEY = 'mmr_rv_toolkit_v2';
 const LEGACY_KEY = 'rv_mmr_stock_holdings_rules_v1';
 const MONTHS = ['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'];
@@ -367,20 +367,23 @@ td.mmr-cell{box-shadow:inset 0 0 0 2px var(--mmr-c);background-image:linear-grad
 .mmr-badge{display:inline-block;margin-left:6px;padding:0 6px;border-radius:999px;font:700 10.5px/1.6 -apple-system,BlinkMacSystemFont,Segoe UI,Roboto,Arial,sans-serif;color:#08100c;background:var(--mmr-c);white-space:nowrap;vertical-align:middle;font-variant-numeric:tabular-nums;letter-spacing:.2px}
 html.mmr-presenter .mmr-badge{font-size:12.5px;padding:1px 8px}
 #mmr-scoreboard{display:flex;flex-wrap:wrap;align-items:center;gap:8px;margin:10px 0;padding:10px 12px;border-radius:10px;background:#101614;color:#EDF2EC;font:600 12.5px/1.35 -apple-system,BlinkMacSystemFont,Segoe UI,Roboto,Arial,sans-serif;box-shadow:0 2px 10px rgba(0,0,0,.18)}
-#mmr-scoreboard .mmr-sb-title{font-size:13.5px;font-weight:800;margin-right:6px;letter-spacing:.2px}
-#mmr-scoreboard .mmr-sb-title small{display:block;font-size:11px;font-weight:600;color:#A7B3AE}
+#mmr-scoreboard .mmr-sb-title{flex:1 0 100%;min-width:0;width:100%;font-size:13.5px;font-weight:800;letter-spacing:.2px}
+#mmr-scoreboard .mmr-sb-name{display:flex;align-items:center;gap:8px;height:28px;white-space:nowrap}
+#mmr-scoreboard .mmr-ver{font-size:11px;font-weight:500;color:#A7B3AE}
+#mmr-scoreboard .mmr-sb-title small{display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font-size:11px;font-weight:600;color:#A7B3AE}
 #mmr-scoreboard .mmr-pill{display:inline-flex;align-items:center;gap:6px;padding:4px 10px;border-radius:999px;border:1px solid var(--mmr-c);background:${'rgba(255,255,255,.03)'};color:#EDF2EC;cursor:default;font-variant-numeric:tabular-nums}
-#mmr-scoreboard .mmr-pill b{color:var(--mmr-c);font-size:14px}
+#mmr-scoreboard .mmr-pill b{color:var(--mmr-c);font-size:14px;display:inline-block;min-width:3ch;text-align:right}
+#mmr-scoreboard .mmr-amc-switch [data-act=amc]{width:150px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 #mmr-scoreboard .mmr-dot{width:10px;height:10px;border-radius:3px;background:var(--mmr-c);display:inline-block}
 #mmr-scoreboard .mmr-sep{width:1px;height:22px;background:#2b3833;margin:0 2px}
 #mmr-scoreboard .mmr-muted{color:#A7B3AE;font-weight:500;font-size:11.5px}
 #mmr-scoreboard button{border:1px solid #3b5048;border-radius:7px;background:#1a2621;color:#EDF2EC;padding:5px 10px;font:600 11.5px -apple-system,BlinkMacSystemFont,Segoe UI,Roboto,Arial,sans-serif;cursor:pointer}
 #mmr-scoreboard button[aria-pressed=true]{background:#B5E000;color:#0b1304;border-color:#B5E000}
-#mmr-scoreboard .mmr-sb-actions{margin-left:auto;display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+#mmr-scoreboard .mmr-sb-actions{flex:1 0 100%;display:flex;flex-wrap:wrap;gap:8px;align-items:center}
 #mmr-scoreboard .mmr-switch{display:inline-flex;align-items:center;border:1px solid #33443c;border-radius:9px;overflow:hidden;background:#0c1210}
 #mmr-scoreboard .mmr-switch-label{padding:0 8px;color:#A7B3AE;font-size:11px;font-weight:600;white-space:nowrap}
-#mmr-scoreboard .mmr-switch button{border:0;border-left:1px solid #33443c;border-radius:0;background:transparent;color:#A7B3AE;padding:6px 10px}
-#mmr-scoreboard .mmr-switch button[aria-pressed=true]{background:#B5E000;color:#0b1304;font-weight:800}
+#mmr-scoreboard .mmr-switch button{border:0;border-left:1px solid #33443c;border-radius:0;background:transparent;color:#A7B3AE;padding:6px 10px;font-weight:700}
+#mmr-scoreboard .mmr-switch button[aria-pressed=true]{background:#B5E000;color:#0b1304}
 #mmr-scoreboard .mmr-switch button[aria-pressed=false]:hover{color:#EDF2EC;background:#1a2621}
 #mmr-scoreboard .mmr-phone-only{display:none}
 #mmr-scoreboard .mmr-amc-on{display:inline-flex;align-items:center;gap:6px;padding:4px 10px;border-radius:999px;background:#B5E000;color:#0b1304;font-weight:800}
@@ -466,8 +469,11 @@ html.mmr-presenter #mmr-popup{font-size:15.5px;min-width:290px;max-width:390px;p
 .mmr-phone tbody td:first-child{background-color:#fff}
 .mmr-phone thead th{background-color:#2e93e8}
 .mmr-phone .mmr-badge{display:table;margin:3px 0 0 auto}
-#mmr-scoreboard{gap:5px;padding:8px 10px;margin:8px 0}
-#mmr-scoreboard .mmr-sb-title{flex:1 0 100%;margin:0}
+#mmr-scoreboard{gap:5px;padding:7px 10px;margin:8px 0}
+#mmr-scoreboard .mmr-sb-title small{white-space:normal;font-size:10.5px;height:3.75em;line-height:1.25}
+#mmr-scoreboard .mmr-sb-name{overflow:hidden;height:20px}
+html:not(.mmr-presenter) #mmr-scoreboard .mmr-amc-on{display:none}
+#mmr-scoreboard .mmr-amc-switch [data-act=amc]{width:auto}
 #mmr-scoreboard .mmr-muted,#mmr-scoreboard .mmr-sep{display:none}
 #mmr-scoreboard .mmr-total{display:block;flex:1 0 100%}
 #mmr-scoreboard .mmr-main{flex:1 0 calc(50% - 4px);justify-content:center;box-sizing:border-box}
@@ -478,8 +484,6 @@ html.mmr-presenter #mmr-popup{font-size:15.5px;min-width:290px;max-width:390px;p
 #mmr-scoreboard .mmr-switch-label{flex:0 0 104px}
 #mmr-scoreboard .mmr-switch button{flex:1;min-height:40px;padding:6px 4px;font-size:12.5px}
 #mmr-scoreboard .mmr-extra{display:none}
-#mmr-scoreboard .mmr-amc-on{flex:1 0 100%;justify-content:space-between;box-sizing:border-box}
-#mmr-scoreboard .mmr-amc-on button{min-width:36px;min-height:32px}
 #mmr-amc .mmr-amc-top{flex-wrap:wrap}
 #mmr-amc input{flex:1 0 100%;font-size:16px;min-height:40px;box-sizing:border-box}
 #mmr-amc button{min-height:38px}
@@ -742,8 +746,10 @@ function renderScoreboard() {
   const hiddenBits = [sc.otherAmc ? `${sc.otherAmc} from other AMCs hidden` : '', sc.passive ? `${sc.passive} passive hidden` : '', sc.thematic ? `${sc.thematic} sector/thematic hidden` : '', sc.notHighlighted ? `${sc.notHighlighted} not highlighted hidden` : ''].filter(Boolean);
   const incl = [sc.shownPassive ? `${sc.shownPassive} passive` : '', sc.shownThematic ? `${sc.shownThematic} sector/thematic` : ''].filter(Boolean);
   const onScreen = `${sc.shown} fund${sc.shown === 1 ? '' : 's'} on screen${incl.length ? ` (incl. ${incl.join(', ')})` : ''}`;
-  sb.innerHTML = `<div class="mmr-sb-title">${esc(stock.name || 'Stock')}<small>${esc(sc.target.month)} vs ${esc(sc.base.month)} · ${onScreen}${hiddenBits.length ? ' · ' + hiddenBits.join(' · ') : ''} · <span title="MMR RupeeVest toolkit version">v${VERSION}</span></small></div>`
-    + (settings.prefs.amcs.length ? `<span class="mmr-amc-on" title="${esc(settings.prefs.amcs.join(', '))}">Only ${esc(amcSummary())}<button type="button" data-act="amc-all" aria-label="Show all AMCs" title="Show all AMCs">✕</button></span>` : '')
+  // Fixed rows (name, status line, counts, switches), so changing a switch never moves the counts. The status line never wraps on a computer.
+  const status = [`${sc.target.month} vs ${sc.base.month}`, onScreen, ...hiddenBits].join(' · ');
+  const only = (settings.prefs.amcs.length ? `<span class="mmr-amc-on" title="${esc(settings.prefs.amcs.join(', '))}">Only ${esc(amcSummary())}<button type="button" data-act="amc-all" aria-label="Show all AMCs" title="Show all AMCs">✕</button></span>` : '');
+  sb.innerHTML = `<div class="mmr-sb-title"><div class="mmr-sb-name">${esc(stock.name || 'Stock')}<span class="mmr-ver" title="MMR RupeeVest toolkit version">v${VERSION}</span>${only}</div><small title="${esc(status)}">${esc(status)}</small></div>`
     + `<span class="mmr-muted" title="Counts the funds on screen: shares up or down ${MOVE_PCT}% or more">On screen</span>`
     + pill('increase', sc.increase, `Shares up ${MOVE_PCT}% or more`) + pill('decrease', sc.decrease, `Shares down ${MOVE_PCT}% or more (not exits)`)
     + pill('new', sc.new) + pill('exit', sc.exit) + `<span class="mmr-sep"></span>` + (legend ? `<span class="mmr-muted">Highlighted</span>` + legend : '')
