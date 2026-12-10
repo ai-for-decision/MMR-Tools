@@ -5,8 +5,8 @@
 // render, applyState, validData, validLogo, download, report, esc, filename, MONTHS.
 (() => {
 const PAL = {
-  increase: { c: '#39C98A', label: 'BOUGHT' }, decrease: { c: '#FF626F', label: 'SOLD' },
-  new: { c: '#38BDF8', label: 'NEW' }, exit: { c: '#F4A340', label: 'EXIT' },
+  increase: { c: '#39C98A', label: 'BOUGHT' }, decrease: { c: '#F4A340', label: 'SOLD' },
+  new: { c: '#38BDF8', label: 'NEW' }, exit: { c: '#FF626F', label: 'EXIT' },
   either: { c: '#B38CFF', label: 'BIG MOVE' }, hold: { c: '#8E9A94', label: 'HOLD' },
 };
 const KINDS = ['increase', 'decrease', 'new', 'exit', 'either', 'hold'];
@@ -458,7 +458,7 @@ function renderThumbControls() {
 <p class="small-note">Ideas come from this month’s stocks, imported RupeeVest moves and the content pipeline. Click one to use it.</p>
 <label for="th-kicker">Small line above the hook</label><input id="th-kicker" data-t="kicker" maxlength="80" value="${esc(t.kicker)}">
 <div class="two"><div><label for="th-accent">Accent colour</label><select id="th-accent" data-t="accent">
-${[['brand', 'MMR lime'], ['story', 'Match the first card'], ['increase', 'Bought · green'], ['decrease', 'Sold · red'], ['new', 'New · blue'], ['exit', 'Exit · amber'], ['teal', 'Teal']].map(([v, l]) => `<option value="${v}"${t.accent === v ? ' selected' : ''}>${l}</option>`).join('')}</select></div>
+${[['brand', 'MMR lime'], ['story', 'Match the first card'], ['increase', 'Bought · green'], ['decrease', 'Sold · orange'], ['new', 'New · blue'], ['exit', 'Exit · red'], ['teal', 'Teal']].map(([v, l]) => `<option value="${v}"${t.accent === v ? ' selected' : ''}>${l}</option>`).join('')}</select></div>
 <div><label class="inline" style="margin-top:31px"><input type="checkbox" data-t="caps"${t.caps ? ' checked' : ''}>ALL CAPS</label></div></div>
 </details>
 <details open><summary>Number callout <span class="count">optional</span></summary>

@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         MMR RupeeVest Toolkit (rule highlights + MoM hover)
 // @namespace    https://www.rupeevest.com/
-// @version      2.6.1
+// @version      2.6.2
 // @homepageURL  https://ai-for-decision.github.io/MMR-Tools/toolkit/
 // @updateURL    https://ai-for-decision.github.io/MMR-Tools/toolkit/mmr-rupeevest-toolkit.user.js
 // @downloadURL  https://ai-for-decision.github.io/MMR-Tools/toolkit/mmr-rupeevest-toolkit.user.js
@@ -22,7 +22,7 @@
 // Already running here (e.g. Tampermonkey is on and the bookmark was tapped too): open its panel, never run twice.
 if (document.getElementById('mmr-style')) { const t = document.getElementById('mmr-toggle'); if (t) t.click(); return; }
 
-const VERSION = '2.6.1';
+const VERSION = '2.6.2';
 const KEY = 'mmr_rv_toolkit_v2';
 const LEGACY_KEY = 'rv_mmr_stock_holdings_rules_v1';
 const MONTHS = ['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'];
@@ -30,9 +30,9 @@ const MONTHS = ['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov
 // MMR signal palette: the same colours in these highlights, the hover popup, the thumbnail editor and on-screen cards.
 const PALETTE = {
   increase: { color: '#39C98A', label: 'BOUGHT',   icon: '▲', text: 'Shares up by more than' },
-  decrease: { color: '#FF626F', label: 'SOLD',     icon: '▼', text: 'Shares down by more than' },
+  decrease: { color: '#F4A340', label: 'SOLD',     icon: '▼', text: 'Shares down by more than' },
   new:      { color: '#38BDF8', label: 'NEW',      icon: '✚', text: 'New holding (none in base month)' },
-  exit:     { color: '#F4A340', label: 'EXIT',     icon: '✖', text: 'Exited (none in target month)' },
+  exit:     { color: '#FF626F', label: 'EXIT',     icon: '✖', text: 'Exited (none in target month)' },
   either:   { color: '#B38CFF', label: 'BIG MOVE', icon: '◆', text: 'Shares changed either way by more than' },
 };
 const HOLD = { color: '#8E9A94', label: 'HOLD', icon: '●' };

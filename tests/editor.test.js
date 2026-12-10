@@ -79,7 +79,7 @@ async function setField(page, sel, value) { await page.fill(sel, value); await p
   const svgText = await page.evaluate(() => document.querySelector('#thumb-art svg').textContent);
   check('hook, number callout and three cards are drawn', ['BOUGHT SILVER', 'TOP?', '2.19%', '7.43%', 'RELIANCE', 'JIO PLATFORMS', 'EXIT', 'NEW', 'BOUGHT'].every(t => svgText.includes(t)));
   check('accent word drawn in MMR lime', await page.evaluate(() => [...document.querySelectorAll('#thumb-art tspan[fill]')].some(t => t.textContent.includes('TOP?') && t.getAttribute('fill') === '#B5E000')));
-  check('card colours follow the MMR palette (exit amber, new blue, bought green)', await page.evaluate(() => { const s = document.querySelector('#thumb-art svg').innerHTML; return s.includes('#F4A340') && s.includes('#38BDF8') && s.includes('#39C98A'); }));
+  check('card colours follow the MMR palette (exit red, new blue, bought green)', await page.evaluate(() => { const s = document.querySelector('#thumb-art svg').innerHTML; return s.includes('#FF626F') && s.includes('#38BDF8') && s.includes('#39C98A'); }));
   let chk = await page.evaluate(() => window.MMR_THUMB.checks());
   const lv = t => (chk.find(c => c[1].startsWith(t)) || [])[0];
   check('checks: 5-word hook is fine, readable on a phone, no advice wording', lv('5 words') === 'ok' && /^ok|warn$/.test(chk.find(c => /px tall/.test(c[1]))[0]) && lv('No advice') === 'ok', JSON.stringify(chk));

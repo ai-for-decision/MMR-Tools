@@ -453,6 +453,7 @@ async function reference(page, passiveTerms) {
     await ctx.close();
   }
 
+  check('colours: SOLD orange, EXIT red', (await (async () => { const b2 = await openPage(browser); const c = await b2.page.evaluate(() => window.MMRToolkit.movesExport().palette); await b2.ctx.close(); return c.SOLD + c.EXIT; })()) === '#F4A340#FF626F');
   console.log('7. Without Tampermonkey storage (fallback)');
   gm.store = {};
   ({ ctx, page, errors } = await openPage(browser, { useGM: false }));

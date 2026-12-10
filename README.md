@@ -27,9 +27,9 @@ Viewers learn these once, and they mean the same thing in the RupeeVest highligh
 | Move | Colour | Icon |
 |---|---|---|
 | BOUGHT (shares up) | green `#39C98A` | ▲ |
-| SOLD (shares down) | red `#FF626F` | ▼ |
+| SOLD (shares down) | orange `#F4A340` | ▼ |
 | NEW holding | blue `#38BDF8` | ✚ |
-| EXIT | amber `#F4A340` | ✖ |
+| EXIT | red `#FF626F` | ✖ |
 | BIG MOVE (either way) | violet `#B38CFF` | ◆ |
 | MMR brand accent | lime `#B5E000` | |
 
