@@ -1,0 +1,33 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>MF Holdings · MMR monthly tools</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='14' fill='%23070b0a'/%3E%3Ctext x='32' y='43' font-family='Arial' font-weight='700' font-size='30' text-anchor='middle' fill='%23edf2ec'%3EM%3Ctspan fill='%23b5e000'%3ER%3C/tspan%3E%3C/text%3E%3C/svg%3E">
+<link rel="stylesheet" href="../assets/site.css">
+<style>.grp{font-size:15px;margin:20px 0 8px}.links{display:flex;flex-wrap:wrap;gap:8px}</style>
+</head><body>
+<div class="wrap">
+<header class="site"><a class="brand" href="../"><b>MM<span>R</span></b><span><small>Mutual Fund &amp; Market Review</small>Monthly tools</span></a>
+<nav><a href="../">Home</a><a href="../editor/">Editor</a><a href="../toolkit/">RupeeVest toolkit</a><a href="./" aria-current="page">MF Holdings</a></nav></header>
+
+<h1>MF Holdings: <em>one fund, every stock it owns.</em></h1>
+<p class="lead">Tap a fund to open its RupeeVest portfolio. The script shows month-on-month changes in hover popups, and which stocks helped or hurt the fund over the last 30 days.</p>
+<a class="btn lime" href="mmr-mf-holdings.user.js">Install the script</a>
+<span style="color:var(--muted);font-size:13px;margin-left:10px">Once, in Tampermonkey. Switch off any older copy first.</span>
+<h2>Open a fund</h2>
+<p>The links open RupeeVest; the extra columns appear only with the script installed.</p>
+<h3 class="grp">Focused</h3><div class="links"><a class="btn" target="_blank" rel="noopener" href="https://www.rupeevest.com/Mutual-Fund-Portfolio-Tracker?group=focused1">Axis Focused</a><a class="btn" target="_blank" rel="noopener" href="https://www.rupeevest.com/Mutual-Fund-Portfolio-Tracker?group=focused2">Invesco Focused</a><a class="btn" target="_blank" rel="noopener" href="https://www.rupeevest.com/Mutual-Fund-Portfolio-Tracker?group=focused3">SBI Focused</a><a class="btn" target="_blank" rel="noopener" href="https://www.rupeevest.com/Mutual-Fund-Portfolio-Tracker?group=focused4">Bandhan Focused</a></div>
+<h3 class="grp">Large &amp; mid cap</h3><div class="links"><a class="btn" target="_blank" rel="noopener" href="https://www.rupeevest.com/Mutual-Fund-Portfolio-Tracker?group=lm1">Axis Large &amp; Mid Cap</a><a class="btn" target="_blank" rel="noopener" href="https://www.rupeevest.com/Mutual-Fund-Portfolio-Tracker?group=lm2">Bajaj Finserv Large &amp; Mid Cap</a></div>
+<h3 class="grp">Mid cap</h3><div class="links"><a class="btn" target="_blank" rel="noopener" href="https://www.rupeevest.com/Mutual-Fund-Portfolio-Tracker?group=mid1">Axis Midcap</a><a class="btn" target="_blank" rel="noopener" href="https://www.rupeevest.com/Mutual-Fund-Portfolio-Tracker?group=mid2">Invesco Midcap</a><a class="btn" target="_blank" rel="noopener" href="https://www.rupeevest.com/Mutual-Fund-Portfolio-Tracker?group=mid3">HSBC Midcap</a></div>
+<h3 class="grp">Small cap</h3><div class="links"><a class="btn" target="_blank" rel="noopener" href="https://www.rupeevest.com/Mutual-Fund-Portfolio-Tracker?group=small1">Axis Small Cap</a><a class="btn" target="_blank" rel="noopener" href="https://www.rupeevest.com/Mutual-Fund-Portfolio-Tracker?group=small2">TrustMF Small Cap</a><a class="btn" target="_blank" rel="noopener" href="https://www.rupeevest.com/Mutual-Fund-Portfolio-Tracker?group=small3">Quantum Small Cap</a><a class="btn" target="_blank" rel="noopener" href="https://www.rupeevest.com/Mutual-Fund-Portfolio-Tracker?group=small4">Bandhan Small Cap</a></div>
+<h3 class="grp">Flexi cap</h3><div class="links"><a class="btn" target="_blank" rel="noopener" href="https://www.rupeevest.com/Mutual-Fund-Portfolio-Tracker?group=flexi1">Parag Parikh Flexi Cap</a><a class="btn" target="_blank" rel="noopener" href="https://www.rupeevest.com/Mutual-Fund-Portfolio-Tracker?group=flexi2">Helios Flexi Cap</a></div>
+<h3 class="grp">Multi asset</h3><div class="links"><a class="btn" target="_blank" rel="noopener" href="https://www.rupeevest.com/Mutual-Fund-Portfolio-Tracker?group=multi1">Quant Multi Asset</a><a class="btn" target="_blank" rel="noopener" href="https://www.rupeevest.com/Mutual-Fund-Portfolio-Tracker?group=multi2">DSP Multi Asset</a></div>
+<h3 class="grp">Innovation</h3><div class="links"><a class="btn" target="_blank" rel="noopener" href="https://www.rupeevest.com/Mutual-Fund-Portfolio-Tracker?group=innovation1">Axis Innovation</a><a class="btn" target="_blank" rel="noopener" href="https://www.rupeevest.com/Mutual-Fund-Portfolio-Tracker?group=innovation2">SBI Innovative Opportunities</a><a class="btn" target="_blank" rel="noopener" href="https://www.rupeevest.com/Mutual-Fund-Portfolio-Tracker?group=innovation3">UTI Innovation</a><a class="btn" target="_blank" rel="noopener" href="https://www.rupeevest.com/Mutual-Fund-Portfolio-Tracker?group=innovation4">Union Innovation</a><a class="btn" target="_blank" rel="noopener" href="https://www.rupeevest.com/Mutual-Fund-Portfolio-Tracker?group=innovation5">Bandhan Innovation</a></div>
+
+<h2>What the numbers mean</h2>
+<table><tr><th style="width:30%">Column</th><th>Meaning</th></tr>
+<tr><td>30D change</td><td>NSE's own 30-day price change for the stock.</td></tr>
+<tr><td>Contribution (pp)</td><td>Latest disclosed % of AUM × 30-day price change. It assumes the fund has not traded since that disclosure, and leaves out dividends, cash and debt.</td></tr></table>
+<div class="note"><b>Check big moves.</b> NSE's 30-day figure may not adjust for splits or bonuses (not verified), so moves of 35% or more say to check.</div>
+<div class="note"><b>Needs Tampermonkey.</b> It fetches prices from NSE, which the one-tap bookmark and the paste-in viewer cannot do. If NSE cannot be reached, the original table stays and a message says so.</div>
+<footer><span><a href="../">← All MMR tools</a></span><span>Version 3.0 · <a href="mmr-mf-holdings.user.js">script source</a></span></footer>
+</div></body></html>
