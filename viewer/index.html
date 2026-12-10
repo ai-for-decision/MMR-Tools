@@ -1,0 +1,44 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Holdings viewer</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='14' fill='%23070b0a'/%3E%3Ctext x='32' y='43' font-family='Arial' font-weight='700' font-size='30' text-anchor='middle' fill='%23edf2ec'%3EM%3Ctspan fill='%23b5e000'%3ER%3C/tspan%3E%3C/text%3E%3C/svg%3E">
+<link rel="stylesheet" href="../assets/site.css">
+<style>
+#drop{border:2px dashed #3b5048;border-radius:14px;padding:18px;background:var(--panel)}
+#drop.over{border-color:var(--lime)}
+#box{width:100%;min-height:74px;background:#0a100e;color:var(--ink);border:1px solid #3b5048;border-radius:9px;padding:11px;font:16px system-ui;resize:vertical}
+.acts{display:flex;flex-wrap:wrap;gap:9px;margin-top:11px}
+#msg{margin:12px 0 0;font-weight:650;white-space:pre-line}
+#msg.bad{color:var(--sold)} #msg.warn{color:var(--exit)} #msg.ok{color:var(--bought)}
+#view{background:#fff;color:#222;border-radius:12px;padding:14px;margin:18px 0}
+#view[hidden]{display:none}
+#view .stock{margin:0 0 8px;font:600 15px system-ui}
+#view table{font:13px/1.4 Arial,sans-serif;color:#222}
+#view th{background:#2e93e8;color:#fff;text-transform:none;letter-spacing:0;font-size:12.5px;text-align:center;vertical-align:bottom;border:1px solid #cfe3f5}
+#view #stock_ret_data th.sortable{cursor:pointer}
+#view td{border:1px solid #ddd}
+#view td.n{text-align:right;font-variant-numeric:tabular-nums}
+#view .dataTables_wrapper{overflow-x:auto}
+#find{font:16px system-ui;padding:8px 10px;border:1px solid #bbb;border-radius:7px;margin:6px 0 9px;width:min(280px,100%);background:#fff;color:#222}
+@media(max-width:700px){.wrap{padding:0 12px}#view{padding:9px;margin:14px -4px}}
+</style>
+</head><body>
+<div class="wrap">
+<header class="site"><a class="brand" href="../"><b>MM<span>R</span></b><span><small>Mutual Fund &amp; Market Review</small>Monthly tools</span></a>
+<nav><a href="../">Home</a><a href="../editor/">Editor</a><a href="../toolkit/">RupeeVest toolkit</a></nav></header>
+<h1>Holdings viewer: <em>nothing to install.</em></h1>
+<p class="lead">Copy a RupeeVest stock page, paste it here, and get the same highlights, filters and popups. Everything stays in this browser; nothing is uploaded.</p>
+<div id="drop">
+<ol style="margin:0 0 12px;padding-left:20px;color:var(--muted)">
+<li>Open the stock on <a href="https://www.rupeevest.com/Mutual-Fund-Holdings/132174" target="_blank" rel="noopener">RupeeVest</a>.</li>
+<li><b style="color:var(--ink)">Select all</b>, then <b style="color:var(--ink)">Copy</b>. (Computer: <kbd>Ctrl</kbd>/<kbd>⌘</kbd>+<kbd>A</kbd>, then <kbd>C</kbd>.)</li>
+<li>Come back and paste below.</li></ol>
+<textarea id="box" aria-label="Paste the RupeeVest page here" placeholder="Paste here"></textarea>
+<div class="acts"><button class="btn lime" id="paste" type="button">Paste</button><label class="btn">Open a saved page<input id="file" type="file" accept=".html,.htm,text/html" hidden></label><button class="btn ghost" id="clear" type="button" hidden>Clear</button></div>
+<p id="msg" role="status"></p>
+</div>
+<div id="view" hidden></div>
+<footer><span><a href="../toolkit/">← RupeeVest toolkit</a></span><span>Data belongs to RupeeVest; view it here for your own use.</span></footer>
+</div>
+<script src="viewer.js"></script>
+</body></html>

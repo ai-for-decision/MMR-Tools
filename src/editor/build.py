@@ -35,7 +35,7 @@ UI_THUMB = """<div class="toolbar thumb-only" id="thumb-toolbar"><button class="
 
 PATCHES = [
     ("<title>MMR Monthly Editor v5</title>", "<title>MMR Monthly Editor v6</title>"),
-    ('<span class="pill">v5 · Offline · 1536 × 1024</span>', '<span><a class="home-link" href="../">← All MMR tools</a><span class="pill">v6 · works offline</span></span>'),
+    ('<span class="pill">v5 · Offline · 1536 × 1024</span>', '<span><a class="home-link" style="white-space:nowrap" href="../">← All MMR tools</a><span class="pill">v6 · works offline</span></span>'),
     ("</style></head><body>", css + "</style></head><body>"),
     ('<div id="controls"></div></aside><section class="stage">',
      '<div id="controls"></div><div id="thumb-controls" class="thumb-only"></div><div id="pack-controls" class="pack-only"></div></aside><section class="stage">\n'

@@ -8,7 +8,8 @@ Website: **https://ai-for-decision.github.io/MMR-Tools/** (GitHub Pages, served 
 | `editor/index.html` | **Monthly editor**: the MMR cover, a **YouTube thumbnail** (1280 × 720), an **Instagram post** (1080 × 1350) and a **Download pack** tab (choose files, sizes and file names; get one ZIP). Built file: don't edit it by hand. |
 | `editor/classic.html` | The original v5 cover editor, unchanged. The monthly editor is built from it. |
 | `toolkit/mmr-rupeevest-toolkit.user.js` | Tampermonkey script for RupeeVest stock pages. It replaces Rule Highlighter v1.3 and MoM Hover v1.2 and updates itself from the website. |
-| `toolkit/index.html` | Install guide for the script. |
+| `toolkit/index.html` | Set-up guide: Tampermonkey, or the one-tap bookmark for phones and any browser. |
+| `viewer/` | Paste-in viewer for places that block extensions and bookmarks: paste a copied RupeeVest page and the same toolkit runs on it. |
 | `src/editor/` | Source of the editor additions (`thumb.js`, `thumb.css`, `pack.js`) and `build.py`. |
 | `tests/` | Automated checks (see the end of this file). |
 

@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         MMR RupeeVest Toolkit (rule highlights + MoM hover)
 // @namespace    https://www.rupeevest.com/
-// @version      2.4.0
+// @version      2.5.0
 // @homepageURL  https://ai-for-decision.github.io/MMR-Tools/toolkit/
 // @updateURL    https://ai-for-decision.github.io/MMR-Tools/toolkit/mmr-rupeevest-toolkit.user.js
 // @downloadURL  https://ai-for-decision.github.io/MMR-Tools/toolkit/mmr-rupeevest-toolkit.user.js
@@ -19,7 +19,10 @@
 (function () {
 'use strict';
 
-const VERSION = '2.4.0';
+// Already running here (e.g. Tampermonkey is on and the bookmark was tapped too): open its panel, never run twice.
+if (document.getElementById('mmr-style')) { const t = document.getElementById('mmr-toggle'); if (t) t.click(); return; }
+
+const VERSION = '2.5.0';
 const KEY = 'mmr_rv_toolkit_v2';
 const LEGACY_KEY = 'rv_mmr_stock_holdings_rules_v1';
 const MONTHS = ['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'];
@@ -183,6 +186,20 @@ function parseNumber(text) {
 function monthOf(text) { const m = clean(text).match(/\b([A-Z][a-z]{2})-(\d{2})\b/); return m && MONTHS.includes(m[1]) ? m[1] + '-' + m[2] : null; }
 function monthKey(m) { const [a, b] = m.split('-'); return (2000 + Number(b)) * 12 + MONTHS.indexOf(a); }
 
+// The phone layout narrows one header cell; its true width is kept in data-mmr-span.
+function spanOf(cell) { return Math.max(1, Number(cell.dataset.mmrSpan || cell.colSpan) || 1); }
+const phone = matchMedia('(max-width:700px)');
+// On a phone, show Fund name + the months; manager, AUM and % of AUM move to the tap popup. Only for the known column layout.
+function phoneLayout(model) {
+  const t = model.table, L = model.latest;
+  t.classList.add('mmr-table');
+  const head = t.querySelector('thead tr') && Array.from(t.querySelector('thead tr').children).find(c => monthOf(c.textContent) === L.month);
+  const known = head && L.start === 2 && L.span === 3 && L.aumCol === 2 && L.weightCol === 3 && L.shareCol === 4;
+  const on = phone.matches && !!known;
+  t.classList.toggle('mmr-phone', on);
+  if (on) { head.dataset.mmrSpan = 3; head.colSpan = 1; }
+  else if (head && head.dataset.mmrSpan) { head.colSpan = Number(head.dataset.mmrSpan); delete head.dataset.mmrSpan; }
+}
 function headerGrid(table) {
   const rows = Array.from(table.querySelectorAll('thead tr'));
   const grid = [];
@@ -191,7 +208,7 @@ function headerGrid(table) {
     let col = 0;
     Array.from(row.children).forEach(cell => {
       while (grid[ri][col]) col++;
-      const cs = Math.max(1, Number(cell.colSpan) || 1), rs = Math.max(1, Number(cell.rowSpan) || 1);
+      const cs = spanOf(cell), rs = Math.max(1, Number(cell.rowSpan) || 1);
       for (let r = ri; r < Math.min(rows.length, ri + rs); r++) {
         grid[r] = grid[r] || [];
         for (let c = col; c < col + cs; c++) grid[r][c] = cell;
@@ -216,7 +233,7 @@ function tableModel(table) {
   grid.forEach(r => r.forEach((cell, c) => {
     const m = cell && monthOf(cell.textContent);
     if (!m || byMonth.has(m)) return;
-    byMonth.set(m, { month: m, key: monthKey(m), start: r.indexOf(cell), span: Math.max(1, Number(cell.colSpan) || 1) });
+    byMonth.set(m, { month: m, key: monthKey(m), start: r.indexOf(cell), span: spanOf(cell) });
   }));
   const groups = Array.from(byMonth.values()).sort((a, b) => a.key - b.key); // oldest first
   groups.forEach(g => {
@@ -415,6 +432,47 @@ html.mmr-presenter #mmr-popup{font-size:15.5px;min-width:290px;max-width:390px;p
 #mmr-popup .rules i{display:inline-block;width:8px;height:8px;border-radius:2px;margin-right:5px;background:var(--c)}
 #mmr-popup svg{display:block;margin-top:6px}
 #mmr-popup .pin{color:#A7B3AE;font-size:.78em;text-align:right;margin-top:3px}
+#mmr-popup .mmr-pop-close{display:none}
+.mmr-table tbody td{cursor:pointer}
+#mmr-scoreboard .mmr-more{display:none}
+@media(max-width:700px){
+.dataTables_wrapper:has(.mmr-phone){overflow-x:auto;-webkit-overflow-scrolling:touch}
+.mmr-phone{font-size:12.5px;width:100%!important}
+.mmr-phone thead tr:first-child th:nth-child(2),.mmr-phone thead tr:nth-child(2) th:nth-child(-n+2),.mmr-phone tbody td:nth-child(n+2):nth-child(-n+4){display:none}
+.mmr-phone th,.mmr-phone td{padding:9px 6px!important}
+.mmr-phone th:first-child[rowspan],.mmr-phone tbody td:first-child{position:sticky;left:0;z-index:1;width:132px!important;min-width:132px;max-width:132px;overflow-wrap:anywhere}
+.mmr-phone tbody td:first-child{background-color:#fff}
+.mmr-phone thead th{background-color:#2e93e8}
+.mmr-phone .mmr-badge{display:table;margin:3px 0 0 auto}
+#mmr-scoreboard{gap:7px;padding:10px;margin:8px 0}
+#mmr-scoreboard .mmr-sb-title{flex:1 0 100%;margin:0}
+#mmr-scoreboard .mmr-muted,#mmr-scoreboard .mmr-sep{display:none}
+#mmr-scoreboard .mmr-total{display:block;flex:1 0 100%}
+#mmr-scoreboard .mmr-main{flex:1 0 calc(50% - 4px);justify-content:center;box-sizing:border-box}
+#mmr-scoreboard .mmr-legend{display:none}
+#mmr-scoreboard.mmr-open .mmr-legend{display:inline-flex}
+#mmr-scoreboard .mmr-sb-actions{margin:0;flex:1 0 100%}
+#mmr-scoreboard .mmr-switch{display:flex;flex:1 0 100%}
+#mmr-scoreboard .mmr-switch-label{flex:0 0 104px}
+#mmr-scoreboard .mmr-switch button{flex:1;min-height:40px;padding:6px 4px;font-size:12.5px}
+#mmr-scoreboard .mmr-extra{display:none}
+#mmr-scoreboard.mmr-open .mmr-extra{display:flex}
+#mmr-scoreboard .mmr-more,#mmr-scoreboard .mmr-rules{display:block;flex:1;min-height:40px;font-size:12.5px}
+html.mmr-presenter #mmr-scoreboard .mmr-exit-presenter{flex:1 0 100%;min-height:40px;opacity:1}
+#mmr-toggle{right:auto;left:12px;bottom:calc(12px + env(safe-area-inset-bottom))}
+#mmr-panel{left:8px;right:8px;bottom:8px;width:auto;max-height:86vh;z-index:2147483600}
+#mmr-panel .mmr-icon{width:38px;height:38px}
+#mmr-panel .mmr-chip,#mmr-panel .mmr-btn{min-height:40px}
+#mmr-panel .mmr-opts{grid-template-columns:1fr;gap:11px}
+#mmr-panel input[type=checkbox]{width:20px;height:20px}
+#mmr-panel input[type=text],#mmr-panel input[type=number],#mmr-panel select{font-size:16px}
+#mmr-panel .mmr-keys{display:none}
+#mmr-popup,html.mmr-presenter #mmr-popup{left:8px!important;right:8px;top:auto!important;bottom:calc(8px + env(safe-area-inset-bottom));max-width:none;min-width:0;font-size:15px;padding:14px 16px}
+#mmr-popup .t{padding-right:42px}
+#mmr-popup .mmr-pop-close{display:block;position:absolute;top:6px;right:6px;width:40px;height:40px;border:0;background:transparent;color:#EDF2EC;font-size:18px}
+#mmr-popup .pin{display:none}
+#mmr-popup svg{max-width:100%;margin-left:auto;margin-right:auto}
+}
 `;
   (document.head || document.documentElement).appendChild(st);
 }
@@ -458,6 +516,7 @@ function scan() {
   if (fundModel && fundModel.table !== (fund && fund.table)) clearMarks(fundModel.table);
   fundModel = fund; summaryModel = summary;
   if (!fund) { rowData = []; statusCounts = null; renderScoreboard(); updateToggle(); refreshPanelCounts(); return; }
+  phoneLayout(fund);
   clearMarks(fund.table);
   const sig = fund.groups.map(g => g.month).join(',') + '|' + document.title;
   if (sig !== lastSignature) { lastSignature = sig; stock = stockInfo(); if (panelOpen) renderPanel(); }
@@ -572,7 +631,7 @@ function switches() {
   return SWITCHES.map(sw => {
     const cur = !!settings.prefs[sw.key];
     const opts = sw.offFirst ? [[false, sw.off], [true, sw.on]] : [[true, sw.on], [false, sw.off]];
-    return `<span class="mmr-switch" role="group" aria-label="${esc(sw.label)}" title="${esc(sw.tip)}"><span class="mmr-switch-label">${esc(sw.label)}</span>`
+    return `<span class="mmr-switch${sw.key === 'highlights' || sw.key === 'presenter' ? ' mmr-extra' : ''}" role="group" aria-label="${esc(sw.label)}" title="${esc(sw.tip)}"><span class="mmr-switch-label">${esc(sw.label)}</span>`
       + opts.map(([v, text]) => `<button type="button" data-set="${sw.key}" data-val="${v}" aria-pressed="${cur === v}">${esc(text)}</button>`).join('') + '</span>';
   }).join('');
 }
@@ -583,25 +642,27 @@ function setPref(key, value) {
   settings.prefs[key] = value; commit();
   if (SWITCH_TOAST[key]) toast(SWITCH_TOAST[key](value));
 }
+let moreOpen = false; // phone: rule counts, Highlights and Presenter switches behind More
 function renderScoreboard() {
   let sb = document.getElementById('mmr-scoreboard');
   if (!fundModel || !settings.prefs.scoreboard || !statusCounts || !statusCounts.base) { if (sb) sb.remove(); return; }
   const anchor = fundModel.table.closest('.dataTables_wrapper') || fundModel.table;
   if (!sb) { sb = document.createElement('div'); sb.id = 'mmr-scoreboard'; sb.setAttribute('data-mmr', 'scoreboard'); }
   if (sb.nextElementSibling !== anchor) anchor.parentNode.insertBefore(sb, anchor);
+  sb.classList.toggle('mmr-open', moreOpen);
   const sc = statusCounts;
-  const pill = (op, n, extra = '') => `<span class="mmr-pill" style="--mmr-c:${statusInfo(op).color}" title="${esc(extra)}">${statusInfo(op).icon} ${statusInfo(op).label} <b>${n}</b></span>`;
+  const pill = (op, n, extra = '') => `<span class="mmr-pill mmr-main" style="--mmr-c:${statusInfo(op).color}" title="${esc(extra)}">${statusInfo(op).icon} ${statusInfo(op).label} <b>${n}</b></span>`;
   let total = '';
   if (summaryModel) {
     const row = summaryModel.table.querySelector('tbody tr');
     if (row) {
       const rd = readRow(row, summaryModel), sl = summaryModel.latest, sp = resolve(summaryModel, '@prev', sl);
-      if (sp) { const c = compare(rd, sl, sp); total = `<span class="mmr-muted">All MFs: ${fmtCount(c.cur)} shares, <b style="color:${statusInfo(c.status === 'hold' ? (c.pct >= 0 ? 'increase' : 'decrease') : c.status).color}">${fmtPct(c.pct)}</b></span>`; }
+      if (sp) { const c = compare(rd, sl, sp); total = `<span class="mmr-muted mmr-total">All MFs: ${fmtCount(c.cur)} shares, <b style="color:${statusInfo(c.status === 'hold' ? (c.pct >= 0 ? 'increase' : 'decrease') : c.status).color}">${fmtPct(c.pct)}</b></span>`; }
     }
   }
   const legend = settings.rules.filter(r => r.enabled).map(r => {
     const st = ruleStats.get(r.id);
-    return `<span class="mmr-pill" style="--mmr-c:${ruleColor(r)}"><i class="mmr-dot"></i>${esc(r.name)} <b>${st && st.ok ? st.count : '–'}</b></span>`;
+    return `<span class="mmr-pill mmr-legend" style="--mmr-c:${ruleColor(r)}"><i class="mmr-dot"></i>${esc(r.name)} <b>${st && st.ok ? st.count : '–'}</b></span>`;
   }).join('');
   const hiddenBits = [sc.passive ? `${sc.passive} passive hidden` : '', sc.thematic ? `${sc.thematic} sector/thematic hidden` : '', sc.notHighlighted ? `${sc.notHighlighted} not highlighted hidden` : ''].filter(Boolean);
   const incl = [sc.shownPassive ? `${sc.shownPassive} passive` : '', sc.shownThematic ? `${sc.shownThematic} sector/thematic` : ''].filter(Boolean);
@@ -611,7 +672,7 @@ function renderScoreboard() {
     + pill('increase', sc.increase, `Shares up ${MOVE_PCT}% or more`) + pill('decrease', sc.decrease, `Shares down ${MOVE_PCT}% or more (not exits)`)
     + pill('new', sc.new) + pill('exit', sc.exit) + `<span class="mmr-sep"></span>` + (legend ? `<span class="mmr-muted">Highlighted</span>` + legend : '')
     + (total ? `<span class="mmr-sep"></span>${total}` : '')
-    + `<span class="mmr-sb-actions">${switches()}<button type="button" class="mmr-rules" data-act="panel" title="${MOD}+Shift+R">Rules…</button></span>`
+    + `<span class="mmr-sb-actions">${switches()}<button type="button" class="mmr-more" data-act="more" aria-expanded="${moreOpen}">${moreOpen ? 'Less ▴' : 'More ▾'}</button><button type="button" class="mmr-rules" data-act="panel" title="${MOD}+Shift+R">Rules…</button></span>`
     + `<button type="button" class="mmr-exit-presenter" data-set="presenter" data-val="false" title="${MOD}+Shift+P">Exit presenter</button>`;
 }
 
@@ -682,7 +743,7 @@ function showPopup(cell, pin) {
   if (!data) return;
   const p = ensurePopup();
   p.style.setProperty('--mmr-c', data.color);
-  p.innerHTML = data.html + (pin ? '<div class="pin">Pinned · Esc or click elsewhere to close</div>' : '');
+  p.innerHTML = '<button type="button" class="mmr-pop-close" aria-label="Close">✕</button>' + data.html + (pin ? '<div class="pin">Pinned · Esc or click elsewhere to close</div>' : '');
   p.classList.toggle('pinned', !!pin);
   p.style.display = 'block';
   activeCell = cell; pinned = !!pin;
@@ -723,7 +784,8 @@ document.addEventListener('mouseout', ev => {
   if (cell === activeCell) hidePopup();
 }, true);
 document.addEventListener('click', ev => {
-  if (isOwn(ev.target) && !(popup && popup.contains(ev.target))) return;
+  if (ev.target.closest && ev.target.closest('.mmr-pop-close')) { hidePopup(true); return; }
+  if (isOwn(ev.target) && !ev.target.closest('.mmr-badge') && !(popup && popup.contains(ev.target))) return;
   const cell = settings.prefs.hover && hoverTarget(ev);
   if (cell && !(ev.target.closest('a'))) {
     clearTimeout(hoverTimer);
@@ -735,6 +797,7 @@ document.addEventListener('click', ev => {
 }, true);
 addEventListener('scroll', () => { if (activeCell && popup && popup.style.display === 'block') place(activeCell); }, { passive: true });
 addEventListener('resize', () => { if (activeCell) place(activeCell); });
+phone.addEventListener('change', () => scan());
 
 // ---------------------------------------------------------------------------------------------
 // Panel (rules editor)
@@ -839,7 +902,7 @@ ${chk('focus', 'Only highlighted rows')}
 <label class="f" style="margin-top:6px">A fund is passive if its name contains (comma-separated)<input type="text" data-p="passive.terms" value="${esc(p.passive.terms)}"></label>
 <div class="mmr-opts" style="margin-top:9px"><label style="grid-column:1/-1"><input type="checkbox" data-p="hideThematic"${p.hideThematic ? ' checked' : ''}> Hide sector &amp; thematic funds (banking, defence, pharma, infra…): not shown, not counted, not highlighted</label></div>
 <label class="f" style="margin-top:6px">A fund is sector/thematic if its name contains (comma-separated)<input type="text" data-p="thematic.terms" value="${esc(p.thematic.terms)}"></label>
-<div class="mmr-note">Shortcuts: <kbd>${MOD}</kbd>+<kbd>Shift</kbd>+<kbd>R</kbd> rules · <kbd>P</kbd> presenter · <kbd>F</kbd> only highlighted · <kbd>H</kbd> highlights on/off · <kbd>T</kbd> sector/thematic funds hidden/shown. They work anywhere on the page, even in the search box. Click a share cell to pin its popup.</div></section>
+<div class="mmr-note mmr-keys">Shortcuts: <kbd>${MOD}</kbd>+<kbd>Shift</kbd>+<kbd>R</kbd> rules · <kbd>P</kbd> presenter · <kbd>F</kbd> only highlighted · <kbd>H</kbd> highlights on/off · <kbd>T</kbd> sector/thematic funds hidden/shown. They work anywhere on the page, even in the search box. Click a share cell to pin its popup.</div></section>
 <section><h3>Backup & export</h3><div class="mmr-row-btns">
 <button type="button" class="mmr-btn" data-act="export">Export rules</button><button type="button" class="mmr-btn" data-act="import">Import rules</button>
 <button type="button" class="mmr-btn primary" data-act="moves-json" title="For the MMR thumbnail editor and on-screen cards">Download moves (JSON)</button><button type="button" class="mmr-btn" data-act="moves-csv">Moves (CSV)</button></div>
@@ -968,6 +1031,7 @@ document.addEventListener('click', ev => {
   const b = ev.target.closest && ev.target.closest('#mmr-scoreboard button[data-act], #mmr-scoreboard button[data-set]');
   if (!b) return;
   if (b.dataset.act === 'panel') setPanel(!panelOpen);
+  else if (b.dataset.act === 'more') { moreOpen = !moreOpen; renderScoreboard(); }
   else if (b.dataset.set) setPref(b.dataset.set, b.dataset.val === 'true');
 });
 

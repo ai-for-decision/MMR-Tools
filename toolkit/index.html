@@ -26,7 +26,26 @@
 <tr class="hl" style="--c:var(--exit)"><td>Example Sector Fund</td><td>D. Manager</td><td class="cell">0<span class="badge" style="--c:var(--exit)">✖ EXIT</span></td><td>1,33,903</td></tr>
 </tbody></table></div>
 
-<h2>Install in Brave (or Chrome)</h2>
+<h2>Pick the way that fits your device</h2>
+<p>Same highlights, filters and popups in all three.</p>
+<div class="cards">
+<div class="card primary"><span class="tag">Your own computer</span><h3>Tampermonkey</h3><p>Runs by itself on every RupeeVest stock page and updates itself. Rules are kept safest here.</p><div class="actions"><a class="btn lime" href="#install">Install steps</a></div></div>
+<div class="card"><span class="tag">Phone, tablet, any browser</span><h3>One-tap bookmark</h3><p>Nothing to install. Save it once, then tap it on each RupeeVest stock page.</p><div class="actions"><a class="btn" href="#bookmark">Set it up</a></div></div>
+<div class="card"><span class="tag">Work or borrowed computer</span><h3>Paste-in viewer</h3><p>For places that block extensions and bookmarks. Copy the RupeeVest page, paste it here.</p><div class="actions"><a class="btn" href="../viewer/">Open the viewer</a></div></div>
+</div>
+
+<h2 id="bookmark">One-tap bookmark</h2>
+<p>It loads the latest version each time, so there is nothing to update.</p>
+<p style="color:var(--muted)"><b style="color:var(--ink)">Computer:</b> drag this to your bookmarks bar: <a class="btn lime" id="bm" href="#bookmark">MMR toolkit</a></p>
+<ol class="steps">
+<li><b>Copy the code</b><button class="btn lime" id="copybm" type="button">Copy bookmark code</button><textarea id="bmcode" readonly rows="3" style="width:100%;margin-top:9px;background:#0a100e;color:var(--muted);border:1px solid #3b5048;border-radius:7px;font:16px ui-monospace,monospace"></textarea></li>
+<li><b>Bookmark this page</b>iPhone (Safari): Share → <i>Add Bookmark</i>. Android (Chrome): ⋮ → ☆.</li>
+<li><b>Edit that bookmark</b>Name it <b style="display:inline">MMR</b>, delete its web address, and paste the code there.</li>
+<li><b>Use it</b>On a RupeeVest stock page, iPhone: open Bookmarks and tap <b style="display:inline">MMR</b>. Android: type <b style="display:inline">MMR</b> in the address bar and tap the bookmark suggestion.</li>
+</ol>
+<div class="note"><b>Rules are kept per browser.</b> To carry yours to another device, use <i>Export rules</i> in the Rules panel, send yourself the file, and <i>Import rules</i> there.</div>
+
+<h2 id="install">Install in Brave (or Chrome)</h2>
 <p>About two minutes, once.</p>
 <ol class="steps">
 <li><b>Get Tampermonkey</b>Install it from the Chrome Web Store (works in Brave).</li>
@@ -45,7 +64,7 @@
 <tr><td>See one fund's change</td><td>Hover a share cell: shares, change, holding value, % of AUM, manager and a 4-month trend. <b>Click to pin</b> it while you talk; <kbd>Esc</kbd> closes it.</td></tr>
 <tr><td>Record</td><td><b>Presenter mode</b> <kbd>Alt</kbd>+<kbd>Shift</kbd>+<kbd>P</kbd>: bigger popups, badges and scoreboard, and the controls fade.</td></tr>
 <tr><td>Scoreboard switches</td><td>Each switch shows both choices; the filled one is what's on now. Click the choice you want. They don't depend on each other. The <b>BOUGHT / SOLD / NEW / EXIT</b> numbers always count exactly the funds on screen, so they change with every switch and with the site's search box; the line under the stock name says how many are on screen and what is hidden.<br><b>Passive funds: Hidden | Shown</b> · hidden means not shown, not counted, not highlighted<br><b>Sector/thematic: Hidden | Shown</b> · <kbd>Alt</kbd>+<kbd>Shift</kbd>+<kbd>T</kbd>. Hides banking &amp; financial services, defence, pharma, infra, consumption, business-cycle and similar funds, for a clearer view of what diversified funds did. Starts as Shown.<br><b>Rows: All | Highlighted only</b> · <kbd>Alt</kbd>+<kbd>Shift</kbd>+<kbd>F</kbd><br><b>Highlights: On | Off</b> · <kbd>Alt</kbd>+<kbd>Shift</kbd>+<kbd>H</kbd><br><b>Presenter: Off | On</b> · <kbd>Alt</kbd>+<kbd>Shift</kbd>+<kbd>P</kbd>. While on, the switches step aside for recording and an <b>Exit presenter</b> button stays.</td></tr>
-<tr><td>Check you have the latest version</td><td>The scoreboard line ends with the version, e.g. <b>v2.4.0</b>. If it shows an older one: Tampermonkey icon → <i>Utilities</i> → <i>Check for userscript updates</i>, or click <a href="mmr-rupeevest-toolkit.user.js">Install the script</a> again, then reload the RupeeVest page.</td></tr>
+<tr><td>Check you have the latest version</td><td>The scoreboard line ends with the version, e.g. <b>v2.5.0</b>. If it shows an older one: Tampermonkey icon → <i>Utilities</i> → <i>Check for userscript updates</i>, or click <a href="mmr-rupeevest-toolkit.user.js">Install the script</a> again, then reload the RupeeVest page.</td></tr>
 <tr><td>Use the moves in a thumbnail</td><td>Panel → <b>Download moves (JSON)</b>, then in the <a href="../editor/">editor</a>'s YouTube tab → <i>Load RupeeVest moves</i>.</td></tr>
 </table>
 
@@ -61,6 +80,18 @@
 <tr><td>Sector / thematic funds</td><td>Funds whose names contain words like Banking, Fin Serv, BFSI, Defence, Pharma, Health, Technology, Infra, Housing, Consumption, Energy, PSU, MNC, Manufacturing, Business Cycle, Innovation, ESG, Services, Momentum or Quant Fund. <b>Shown</b> by default. Their buying follows their theme, so hiding them shows what diversified managers chose. The list deliberately uses “Banking”, not “Bank”, and “Quant Fund”, not “Quant”, so Bank of India and Quant Mutual Fund's diversified funds stay. Edit it in the panel.</td></tr>
 </table>
 
-<footer><span><a href="../">← All MMR tools</a></span><span>Version 2.4 · <a href="mmr-rupeevest-toolkit.user.js">script source</a></span></footer>
+<script>
+(function () {
+  var code = "javascript:(function(){if(document.getElementById('mmr-style')){var t=document.getElementById('mmr-toggle');if(t)t.click();return}if(!/(^|\\.)rupeevest\\.com$/.test(location.hostname)){location.href='https://www.rupeevest.com/Mutual-Fund-Holdings/132174';return}var s=document.createElement('script');s.src='https://ai-for-decision.github.io/MMR-Tools/toolkit/mmr-rupeevest-toolkit.user.js?t='+Date.now();s.onerror=function(){alert('This browser blocked the toolkit. Use the paste-in viewer: ai-for-decision.github.io/MMR-Tools/viewer/')};document.body.appendChild(s)})()";
+  var box = document.getElementById('bmcode'), btn = document.getElementById('copybm'), bm = document.getElementById('bm');
+  box.value = code; bm.href = code;
+  bm.addEventListener('click', function (e) { e.preventDefault(); alert('Drag this button to your bookmarks bar. On a phone, use the four steps below it.'); });
+  btn.addEventListener('click', function () {
+    var ok = function () { btn.textContent = 'Copied ✓'; }, old = function () { box.focus(); box.select(); box.setSelectionRange(0, code.length); if (document.execCommand('copy')) ok(); };
+    if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(code).then(ok, old); else old();
+  });
+})();
+</script>
+<footer><span><a href="../">← All MMR tools</a></span><span>Version 2.5 · <a href="mmr-rupeevest-toolkit.user.js">script source</a></span></footer>
 </div>
 </body></html>
