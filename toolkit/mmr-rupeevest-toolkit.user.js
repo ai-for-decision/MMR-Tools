@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         MMR RupeeVest Toolkit (rule highlights + MoM hover)
 // @namespace    https://www.rupeevest.com/
-// @version      2.5.0
+// @version      2.6.0
 // @homepageURL  https://ai-for-decision.github.io/MMR-Tools/toolkit/
 // @updateURL    https://ai-for-decision.github.io/MMR-Tools/toolkit/mmr-rupeevest-toolkit.user.js
 // @downloadURL  https://ai-for-decision.github.io/MMR-Tools/toolkit/mmr-rupeevest-toolkit.user.js
@@ -22,7 +22,7 @@
 // Already running here (e.g. Tampermonkey is on and the bookmark was tapped too): open its panel, never run twice.
 if (document.getElementById('mmr-style')) { const t = document.getElementById('mmr-toggle'); if (t) t.click(); return; }
 
-const VERSION = '2.5.0';
+const VERSION = '2.6.0';
 const KEY = 'mmr_rv_toolkit_v2';
 const LEGACY_KEY = 'rv_mmr_stock_holdings_rules_v1';
 const MONTHS = ['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'];
@@ -51,6 +51,15 @@ const PASSIVE_TERMS = 'Index, ETF, Exchange Traded, FOF, Fund of Fund, Arbitrage
 // Sector & thematic funds (SEBI "sectoral/thematic"): their buying follows the theme, not a stock pick, so they can be hidden too.
 // Careful words: "Banking" not "Bank" (Bank of India is a fund house), "Quant Fund" not "Quant" (Quant MF is a fund house).
 const THEMATIC_TERMS = 'Banking, Fin Serv, Financial Serv, BFSI, Defence, Pharma, Health, Technology, Digital, Infra, Housing, Realty, Real Estate, Consumption, Consumer, FMCG, Rural, Energy, Power, PSU, MNC, Manufactur, Auto, Transport, Logistic, Commodit, Natural Resource, Business Cycle, Sector, Thematic, Innovation, ESG, Ethical, Shariah, Services, Exports, Momentum, Quant Fund, Tourism, Capital Market';
+// Fund house (AMC) from how the fund's name begins: the table has no AMC column. Checked against RupeeVest's own fund_house
+// field. A house's SIF brands count under it. "Short name" or "Short name: prefix, prefix"; no match = "Other", never dropped.
+const AMCS = `360 ONE: 360 ONE, DynaSIF;Abakkus;Aditya Birla SL: Aditya Birla, Apex;AlphaGrep;Angel One;Axis;Bajaj Finserv;Bandhan: Bandhan, Arudha;Bank of India;Baroda BNP Paribas: Baroda BNP;Canara Robeco: Canara Rob, Canara Robeco;Capitalmind;Choice;DSP;Edelweiss: Edelweiss, Altiva;Franklin Templeton: Franklin, Templeton, Sapphire;Groww;HDFC;Helios;HSBC: HSBC, RedHex;ICICI Prudential: ICICI Pru, ICICI Prudential, iSIF, Bharat 22;Invesco: Invesco, Summit;ITI: ITI, Diviniti;Jio BlackRock: JioBlackRock, Prism;JM Financial: JM;Kotak: Kotak, Infinity;LIC: LIC MF;Mahindra Manulife: Mahindra Manulife, MSIF;Mirae Asset: Mirae Asset, Platinum;Motilal Oswal;Navi;Nippon India;NJ;Old Bridge;PGIM India;PPFAS (Parag Parikh): Parag Parikh;Quant: Quant, Qsif;Quantum;Samco;SBI: SBI, Magnum;Shriram;Sundaram;Tata: Tata, Titanium;Taurus;Trust: TRUSTMF;Unifi;Union: Union, Arthaya;UTI;The Wealth Company: The Wealth Company, WSIF;WhiteOak Capital: WOC, WhiteOak;Zerodha`
+  .split(';').flatMap(h => { const [label, list] = h.split(': '); return (list || label).split(', ').map(p => ({ label, prefix: p.toLowerCase() + ' ' })); });
+const amcCache = new Map();
+function amcOf(lower) { // whole words only, so "Quant …" never catches "Quantum …"
+  if (!amcCache.has(lower)) { const hit = AMCS.find(a => lower.startsWith(a.prefix)); amcCache.set(lower, hit ? hit.label : 'Other'); }
+  return amcCache.get(lower);
+}
 const OLD_PASSIVE_TERMS = ['Index, ETF, Exchange Traded, FOF, Fund of Fund, Arbitrage'];
 const IS_MAC = /Mac|iPhone|iPad/.test(navigator.platform || navigator.userAgent);
 const MOD = IS_MAC ? '⌥ Option' : 'Alt';
@@ -87,7 +96,7 @@ function makeRule(p = {}) {
 function defaultPrefs() {
   return { highlights: true, hover: true, badges: 'matched', rowTint: true, scoreboard: true, focus: false,
            presenter: false, fixedColors: true, numbers: 'indian', hoverDelay: 120,
-           hidePassive: true, passive: { terms: PASSIVE_TERMS }, hideThematic: false, thematic: { terms: THEMATIC_TERMS } };
+           hidePassive: true, passive: { terms: PASSIVE_TERMS }, hideThematic: false, thematic: { terms: THEMATIC_TERMS }, amcs: [] };
 }
 
 function normalize(obj) {
@@ -97,6 +106,7 @@ function normalize(obj) {
   prefs.hidePassive = typeof (obj && obj.prefs && obj.prefs.hidePassive) === 'boolean' ? obj.prefs.hidePassive : true;
   prefs.thematic = { terms: typeof (obj && obj.prefs && obj.prefs.thematic && obj.prefs.thematic.terms) === 'string' ? obj.prefs.thematic.terms : THEMATIC_TERMS };
   prefs.hideThematic = typeof (obj && obj.prefs && obj.prefs.hideThematic) === 'boolean' ? obj.prefs.hideThematic : false;
+  prefs.amcs = Array.isArray(prefs.amcs) ? prefs.amcs.filter(a => typeof a === 'string').slice(0, 60) : []; // empty = every AMC
   if (OLD_PASSIVE_TERMS.includes(prefs.passive.terms)) prefs.passive.terms = PASSIVE_TERMS; // untouched old default: upgrade
   if (!['matched', 'all', 'off'].includes(prefs.badges)) prefs.badges = 'matched';
   if (!['indian', 'intl'].includes(prefs.numbers)) prefs.numbers = 'indian';
@@ -372,6 +382,18 @@ html.mmr-presenter .mmr-badge{font-size:12.5px;padding:1px 8px}
 #mmr-scoreboard .mmr-switch button{border:0;border-left:1px solid #33443c;border-radius:0;background:transparent;color:#A7B3AE;padding:6px 10px}
 #mmr-scoreboard .mmr-switch button[aria-pressed=true]{background:#B5E000;color:#0b1304;font-weight:800}
 #mmr-scoreboard .mmr-switch button[aria-pressed=false]:hover{color:#EDF2EC;background:#1a2621}
+#mmr-scoreboard .mmr-phone-only{display:none}
+#mmr-scoreboard .mmr-amc-on{display:inline-flex;align-items:center;gap:6px;padding:4px 10px;border-radius:999px;background:#B5E000;color:#0b1304;font-weight:800}
+#mmr-scoreboard .mmr-amc-on button{border:0;background:transparent;color:#0b1304;padding:0 2px;font-weight:800}
+html.mmr-presenter #mmr-scoreboard .mmr-amc-on button{display:none}
+#mmr-amc{margin:-4px 0 10px;padding:10px 12px;border-radius:10px;background:#101614;color:#EDF2EC;border:1px solid #33443c;font:600 12px/1.35 -apple-system,BlinkMacSystemFont,Segoe UI,Roboto,Arial,sans-serif}
+#mmr-amc .mmr-amc-top{display:flex;gap:8px;margin-bottom:9px}
+#mmr-amc input{flex:0 1 220px;min-width:0;background:#0d1210;color:#EDF2EC;border:1px solid #3a4a42;border-radius:7px;padding:6px 9px;font:inherit}
+#mmr-amc .mmr-amc-list{display:flex;flex-wrap:wrap;gap:6px}
+#mmr-amc button{border:1px solid #3b5048;border-radius:999px;background:#1a2621;color:#EDF2EC;padding:5px 11px;font:inherit;cursor:pointer}
+#mmr-amc button:hover{background:#26332d}
+#mmr-amc button b{color:#A7B3AE;font-variant-numeric:tabular-nums}
+#mmr-amc button[aria-pressed=true],#mmr-amc button[aria-pressed=true] b{background:#B5E000;border-color:#B5E000;color:#0b1304}
 #mmr-scoreboard .mmr-exit-presenter{display:none;margin-left:auto;opacity:.35}
 #mmr-scoreboard .mmr-exit-presenter:hover{opacity:1}
 html.mmr-presenter #mmr-scoreboard .mmr-exit-presenter{display:inline-block}
@@ -444,7 +466,7 @@ html.mmr-presenter #mmr-popup{font-size:15.5px;min-width:290px;max-width:390px;p
 .mmr-phone tbody td:first-child{background-color:#fff}
 .mmr-phone thead th{background-color:#2e93e8}
 .mmr-phone .mmr-badge{display:table;margin:3px 0 0 auto}
-#mmr-scoreboard{gap:7px;padding:10px;margin:8px 0}
+#mmr-scoreboard{gap:5px;padding:8px 10px;margin:8px 0}
 #mmr-scoreboard .mmr-sb-title{flex:1 0 100%;margin:0}
 #mmr-scoreboard .mmr-muted,#mmr-scoreboard .mmr-sep{display:none}
 #mmr-scoreboard .mmr-total{display:block;flex:1 0 100%}
@@ -456,7 +478,19 @@ html.mmr-presenter #mmr-popup{font-size:15.5px;min-width:290px;max-width:390px;p
 #mmr-scoreboard .mmr-switch-label{flex:0 0 104px}
 #mmr-scoreboard .mmr-switch button{flex:1;min-height:40px;padding:6px 4px;font-size:12.5px}
 #mmr-scoreboard .mmr-extra{display:none}
+#mmr-scoreboard .mmr-amc-on{flex:1 0 100%;justify-content:space-between;box-sizing:border-box}
+#mmr-scoreboard .mmr-amc-on button{min-width:36px;min-height:32px}
+#mmr-amc .mmr-amc-top{flex-wrap:wrap}
+#mmr-amc input{flex:1 0 100%;font-size:16px;min-height:40px;box-sizing:border-box}
+#mmr-amc button{min-height:38px}
+#mmr-amc .mmr-amc-top button{flex:1}
+#mmr-amc .mmr-amc-list{max-height:45vh;overflow:auto}
 #mmr-scoreboard.mmr-open .mmr-extra{display:flex}
+#mmr-scoreboard .mmr-phone-only{display:inline}
+#mmr-scoreboard .mmr-desk-only,#mmr-scoreboard .mmr-amc-switch .mmr-switch-label,#mmr-scoreboard .mmr-amc-switch [data-act=amc-all]{display:none}
+#mmr-scoreboard .mmr-amc-switch{order:1;flex:2 1 110px;min-width:0}
+#mmr-scoreboard .mmr-amc-switch button{border-left:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#mmr-scoreboard .mmr-more,#mmr-scoreboard .mmr-rules{order:2}
 #mmr-scoreboard .mmr-more,#mmr-scoreboard .mmr-rules{display:block;flex:1;min-height:40px;font-size:12.5px}
 html.mmr-presenter #mmr-scoreboard .mmr-exit-presenter{flex:1 0 100%;min-height:40px;opacity:1}
 #mmr-toggle{right:auto;left:12px;bottom:calc(12px + env(safe-area-inset-bottom))}
@@ -525,7 +559,8 @@ function scan() {
     .filter(r => r.children.length >= fund.width - 1 && !/no data available/i.test(r.textContent))
     .map(r => { const rd = readRow(r, fund); rd.model = fund; rd.passiveName = isPassiveName(rd); rd.thematicName = !rd.passiveName && isThematicName(rd);
       rd.passive = settings.prefs.hidePassive && rd.passiveName; rd.thematic = settings.prefs.hideThematic && rd.thematicName;
-      rd.excluded = rd.passive || rd.thematic; // hidden fund group: not shown, not counted, not highlighted
+      rd.amc = amcOf(rd.lower); rd.otherAmc = settings.prefs.amcs.length > 0 && !settings.prefs.amcs.includes(rd.amc);
+      rd.excluded = rd.passive || rd.thematic || rd.otherAmc; // hidden fund group: not shown, not counted, not highlighted
       return rd; });
 
   // Scoreboard counts = exactly the rows on screen (latest vs previous month). One rule, whatever the switches:
@@ -533,7 +568,7 @@ function scan() {
   // allCounts keeps every non-passive fund regardless of "Highlighted only"; the moves download uses it.
   const L = fund.latest, P = resolve(fund, '@prev', L);
   const zero = () => ({ increase: 0, decrease: 0, new: 0, exit: 0, hold: 0, none: 0 });
-  statusCounts = Object.assign(zero(), { passive: 0, thematic: 0, notHighlighted: 0, shown: 0, shownPassive: 0, shownThematic: 0, target: L, base: P });
+  statusCounts = Object.assign(zero(), { passive: 0, thematic: 0, otherAmc: 0, notHighlighted: 0, shown: 0, shownPassive: 0, shownThematic: 0, target: L, base: P });
   allCounts = zero();
   ruleStats = new Map(settings.rules.map(r => {
     const tg = resolve(fund, r.target), bg = tg && resolve(fund, r.base, tg);
@@ -541,21 +576,25 @@ function scan() {
   }));
   const prefs = settings.prefs;
   let highlighted = 0;
+  amcCounts = new Map(); // per AMC: funds that show (or would, if chosen) under the other switches
   rowData.forEach(rd => {
     rd.latestCmp = P ? compare(rd, L, P) : null;
     const hits = [];
-    if (!rd.excluded) settings.rules.forEach(rule => {
+    if (!rd.passive && !rd.thematic) settings.rules.forEach(rule => {
       const st = ruleStats.get(rule.id);
       if (!st.ok) return;
       const cmp = compare(rd, st.tg, st.bg);
-      if (matches(rule, rd, cmp)) { hits.push({ rule, cmp }); st.count++; }
+      if (matches(rule, rd, cmp)) { hits.push({ rule, cmp }); if (!rd.otherAmc) st.count++; }
     });
+    if (!rd.passive && !rd.thematic && !(prefs.focus && !hits.length)) amcCounts.set(rd.amc, (amcCounts.get(rd.amc) || 0) + 1);
+    if (rd.otherAmc) hits.length = 0;
     rd.hits = hits;
     if (hits.length) highlighted++;
     // Row visibility is decided first and never depends on the Highlights switch.
     const hidden = rd.excluded || (prefs.focus && !hits.length);
     if (hidden) rd.row.classList.add('mmr-hide');
-    if (rd.passive) statusCounts.passive++;
+    if (rd.otherAmc) statusCounts.otherAmc++;
+    else if (rd.passive) statusCounts.passive++;
     else if (rd.thematic) statusCounts.thematic++;
     else if (prefs.focus && !hits.length) statusCounts.notHighlighted++;
     if (!rd.excluded && rd.latestCmp) allCounts[rd.latestCmp.status]++;
@@ -602,7 +641,7 @@ function scan() {
   refreshPanelCounts();
   lastScanMs = performance.now() - t0;
 }
-let lastHighlighted = 0, allCounts = null;
+let lastHighlighted = 0, allCounts = null, amcCounts = new Map();
 
 function addBadge(cell, cmp, color) {
   if (!cell) return;
@@ -642,13 +681,49 @@ function setPref(key, value) {
   settings.prefs[key] = value; commit();
   if (SWITCH_TOAST[key]) toast(SWITCH_TOAST[key](value));
 }
+// AMC (fund house) filter: choose any number; none chosen = all. The picker stays in the page so typing in it survives rescans.
+let amcOpen = false, amcBox = null;
+function amcSummary() { const a = settings.prefs.amcs; return a.length <= 3 ? a.join(', ') : `${a.slice(0, 2).join(', ')} + ${a.length - 2} more`; }
+function amcSwitch() {
+  const on = settings.prefs.amcs.length > 0;
+  return `<span class="mmr-switch mmr-amc-switch" role="group" aria-label="AMC" title="Show only the fund houses you choose · ${MOD}+Shift+A"><span class="mmr-switch-label">AMC</span>`
+    + `<button type="button" data-act="amc-all" aria-pressed="${!on}">All</button><button type="button" data-act="amc" aria-pressed="${on}" aria-expanded="${amcOpen}"><span class="mmr-phone-only">AMC: </span>${on ? esc(amcSummary()) : '<span class="mmr-desk-only">Choose</span><span class="mmr-phone-only">All</span>'} ${amcOpen ? '▴' : '▾'}</button></span>`;
+}
+function setAmcs(list) {
+  settings.prefs.amcs = list; commit();
+  toast(list.length ? `Only ${amcSummary()}: ${statusCounts ? statusCounts.shown : 0} on screen` : 'All AMCs shown');
+}
+function openAmc(open) { amcOpen = open; renderScoreboard(); if (open && amcBox && !phone.matches) amcBox.querySelector('input').focus(); }
+function renderAmcBox(sb) {
+  if (!amcOpen || settings.prefs.presenter || !sb) { if (amcBox) amcBox.remove(); return; }
+  if (!amcBox) {
+    amcBox = document.createElement('div'); amcBox.id = 'mmr-amc'; amcBox.setAttribute('data-mmr', 'amc');
+    amcBox.setAttribute('role', 'group'); amcBox.setAttribute('aria-label', 'Choose AMCs');
+    amcBox.innerHTML = '<div class="mmr-amc-top"><input type="text" placeholder="Find an AMC" aria-label="Find an AMC" autocomplete="off"><button type="button" data-amc-act="all">All AMCs</button><button type="button" data-amc-act="done">Done</button></div><div class="mmr-amc-list"></div>';
+    amcBox.querySelector('input').addEventListener('input', () => renderAmcBox(document.getElementById('mmr-scoreboard')));
+    amcBox.addEventListener('click', ev => {
+      const b = ev.target.closest('button'); if (!b) return;
+      if (b.dataset.amcAct === 'all') return setAmcs([]);
+      if (b.dataset.amcAct === 'done') return openAmc(false);
+      const a = b.dataset.amc, cur = settings.prefs.amcs;
+      setAmcs(cur.includes(a) ? cur.filter(x => x !== a) : [...cur, a].sort((x, y) => x.localeCompare(y)));
+    });
+  }
+  if (sb.nextElementSibling !== amcBox) sb.after(amcBox);
+  const sel = settings.prefs.amcs, q = clean(amcBox.querySelector('input').value).toLowerCase(), list = amcBox.querySelector('.mmr-amc-list');
+  const focused = document.activeElement && list.contains(document.activeElement) ? document.activeElement.dataset.amc : null;
+  const names = [...new Set([...amcCounts.keys(), ...sel])].sort((a, b) => (a === 'Other') - (b === 'Other') || a.localeCompare(b)).filter(a => !q || a.toLowerCase().includes(q));
+  list.innerHTML = names.map(a => `<button type="button" data-amc="${esc(a)}" aria-pressed="${sel.includes(a)}">${esc(a)} <b>${amcCounts.get(a) || 0}</b></button>`).join('') || '<span class="mmr-muted">No AMC here matches.</span>';
+  if (focused) { const f = list.querySelector(`[data-amc="${CSS.escape(focused)}"]`); if (f) f.focus(); }
+}
 let moreOpen = false; // phone: rule counts, Highlights and Presenter switches behind More
 function renderScoreboard() {
   let sb = document.getElementById('mmr-scoreboard');
-  if (!fundModel || !settings.prefs.scoreboard || !statusCounts || !statusCounts.base) { if (sb) sb.remove(); return; }
+  if (!fundModel || !settings.prefs.scoreboard || !statusCounts || !statusCounts.base) { if (sb) sb.remove(); renderAmcBox(null); return; }
   const anchor = fundModel.table.closest('.dataTables_wrapper') || fundModel.table;
   if (!sb) { sb = document.createElement('div'); sb.id = 'mmr-scoreboard'; sb.setAttribute('data-mmr', 'scoreboard'); }
-  if (sb.nextElementSibling !== anchor) anchor.parentNode.insertBefore(sb, anchor);
+  const after = sb.nextElementSibling === amcBox && amcBox ? amcBox.nextElementSibling : sb.nextElementSibling;
+  if (after !== anchor) anchor.parentNode.insertBefore(sb, anchor);
   sb.classList.toggle('mmr-open', moreOpen);
   const sc = statusCounts;
   const pill = (op, n, extra = '') => `<span class="mmr-pill mmr-main" style="--mmr-c:${statusInfo(op).color}" title="${esc(extra)}">${statusInfo(op).icon} ${statusInfo(op).label} <b>${n}</b></span>`;
@@ -664,16 +739,18 @@ function renderScoreboard() {
     const st = ruleStats.get(r.id);
     return `<span class="mmr-pill mmr-legend" style="--mmr-c:${ruleColor(r)}"><i class="mmr-dot"></i>${esc(r.name)} <b>${st && st.ok ? st.count : '–'}</b></span>`;
   }).join('');
-  const hiddenBits = [sc.passive ? `${sc.passive} passive hidden` : '', sc.thematic ? `${sc.thematic} sector/thematic hidden` : '', sc.notHighlighted ? `${sc.notHighlighted} not highlighted hidden` : ''].filter(Boolean);
+  const hiddenBits = [sc.otherAmc ? `${sc.otherAmc} from other AMCs hidden` : '', sc.passive ? `${sc.passive} passive hidden` : '', sc.thematic ? `${sc.thematic} sector/thematic hidden` : '', sc.notHighlighted ? `${sc.notHighlighted} not highlighted hidden` : ''].filter(Boolean);
   const incl = [sc.shownPassive ? `${sc.shownPassive} passive` : '', sc.shownThematic ? `${sc.shownThematic} sector/thematic` : ''].filter(Boolean);
   const onScreen = `${sc.shown} fund${sc.shown === 1 ? '' : 's'} on screen${incl.length ? ` (incl. ${incl.join(', ')})` : ''}`;
   sb.innerHTML = `<div class="mmr-sb-title">${esc(stock.name || 'Stock')}<small>${esc(sc.target.month)} vs ${esc(sc.base.month)} · ${onScreen}${hiddenBits.length ? ' · ' + hiddenBits.join(' · ') : ''} · <span title="MMR RupeeVest toolkit version">v${VERSION}</span></small></div>`
+    + (settings.prefs.amcs.length ? `<span class="mmr-amc-on" title="${esc(settings.prefs.amcs.join(', '))}">Only ${esc(amcSummary())}<button type="button" data-act="amc-all" aria-label="Show all AMCs" title="Show all AMCs">✕</button></span>` : '')
     + `<span class="mmr-muted" title="Counts the funds on screen: shares up or down ${MOVE_PCT}% or more">On screen</span>`
     + pill('increase', sc.increase, `Shares up ${MOVE_PCT}% or more`) + pill('decrease', sc.decrease, `Shares down ${MOVE_PCT}% or more (not exits)`)
     + pill('new', sc.new) + pill('exit', sc.exit) + `<span class="mmr-sep"></span>` + (legend ? `<span class="mmr-muted">Highlighted</span>` + legend : '')
     + (total ? `<span class="mmr-sep"></span>${total}` : '')
-    + `<span class="mmr-sb-actions">${switches()}<button type="button" class="mmr-more" data-act="more" aria-expanded="${moreOpen}">${moreOpen ? 'Less ▴' : 'More ▾'}</button><button type="button" class="mmr-rules" data-act="panel" title="${MOD}+Shift+R">Rules…</button></span>`
+    + `<span class="mmr-sb-actions">${amcSwitch()}${switches()}<button type="button" class="mmr-more" data-act="more" aria-expanded="${moreOpen}">${moreOpen ? 'Less ▴' : 'More ▾'}</button><button type="button" class="mmr-rules" data-act="panel" title="${MOD}+Shift+R">Rules…</button></span>`
     + `<button type="button" class="mmr-exit-presenter" data-set="presenter" data-val="false" title="${MOD}+Shift+P">Exit presenter</button>`;
+  renderAmcBox(sb);
 }
 
 // ---------------------------------------------------------------------------------------------
@@ -902,7 +979,7 @@ ${chk('focus', 'Only highlighted rows')}
 <label class="f" style="margin-top:6px">A fund is passive if its name contains (comma-separated)<input type="text" data-p="passive.terms" value="${esc(p.passive.terms)}"></label>
 <div class="mmr-opts" style="margin-top:9px"><label style="grid-column:1/-1"><input type="checkbox" data-p="hideThematic"${p.hideThematic ? ' checked' : ''}> Hide sector &amp; thematic funds (banking, defence, pharma, infra…): not shown, not counted, not highlighted</label></div>
 <label class="f" style="margin-top:6px">A fund is sector/thematic if its name contains (comma-separated)<input type="text" data-p="thematic.terms" value="${esc(p.thematic.terms)}"></label>
-<div class="mmr-note mmr-keys">Shortcuts: <kbd>${MOD}</kbd>+<kbd>Shift</kbd>+<kbd>R</kbd> rules · <kbd>P</kbd> presenter · <kbd>F</kbd> only highlighted · <kbd>H</kbd> highlights on/off · <kbd>T</kbd> sector/thematic funds hidden/shown. They work anywhere on the page, even in the search box. Click a share cell to pin its popup.</div></section>
+<div class="mmr-note mmr-keys">Shortcuts: <kbd>${MOD}</kbd>+<kbd>Shift</kbd>+<kbd>R</kbd> rules · <kbd>P</kbd> presenter · <kbd>F</kbd> only highlighted · <kbd>H</kbd> highlights on/off · <kbd>T</kbd> sector/thematic funds hidden/shown · <kbd>A</kbd> choose AMCs. They work anywhere on the page, even in the search box. Click a share cell to pin its popup.</div></section>
 <section><h3>Backup & export</h3><div class="mmr-row-btns">
 <button type="button" class="mmr-btn" data-act="export">Export rules</button><button type="button" class="mmr-btn" data-act="import">Import rules</button>
 <button type="button" class="mmr-btn primary" data-act="moves-json" title="For the MMR thumbnail editor and on-screen cards">Download moves (JSON)</button><button type="button" class="mmr-btn" data-act="moves-csv">Moves (CSV)</button></div>
@@ -991,7 +1068,7 @@ function movesExport() {
              aumCr: rd.aumCr, weightPct: rd.weight, valueCr: rd.aumCr !== null && rd.weight !== null ? Math.round(rd.aumCr * rd.weight) / 100 : null,
              rules: (rd.hits || []).map(h => h.rule.name) };
   }).sort((a, b) => Math.abs(b.change) - Math.abs(a.change));
-  return { app: 'mmr-rupeevest-toolkit', kind: 'stock-moves', version: 1, stock: stock.name, asOn: stock.asOn, target: L.month, base: P.month,
+  return { app: 'mmr-rupeevest-toolkit', kind: 'stock-moves', version: 1, stock: stock.name, asOn: stock.asOn, target: L.month, base: P.month, amcs: settings.prefs.amcs.slice(), // empty = every AMC
            generatedAt: new Date().toISOString(), source: location.href,
            counts: { bought: allCounts.increase, sold: allCounts.decrease, new: allCounts.new, exit: allCounts.exit, hold: allCounts.hold, passiveIgnored: statusCounts.passive, thematicHidden: statusCounts.thematic },
            palette: Object.fromEntries(OPS.map(o => [PALETTE[o].label, PALETTE[o].color])), moves };
@@ -999,7 +1076,7 @@ function movesExport() {
 function movesCsv(m) {
   const cols = ['fund', 'manager', 'status', 'shares', 'sharesBefore', 'change', 'changePct', 'aumCr', 'weightPct', 'valueCr'];
   const q = v => v === null || v === undefined ? '' : /[",\n]/.test(String(v)) ? '"' + String(v).replace(/"/g, '""') + '"' : String(v);
-  return [`# ${m.stock} · ${m.target} vs ${m.base}`, cols.join(','), ...m.moves.map(r => cols.map(c => q(r[c])).join(','))].join('\n');
+  return [`# ${m.stock} · ${m.target} vs ${m.base}${m.amcs.length ? ' · only ' + m.amcs.join('; ') : ''}`, cols.join(','), ...m.moves.map(r => cols.map(c => q(r[c])).join(','))].join('\n');
 }
 
 // ---------------------------------------------------------------------------------------------
@@ -1015,6 +1092,7 @@ document.addEventListener('keydown', ev => {
                 P: () => { togglePref('presenter'); toast('Presenter mode ' + (settings.prefs.presenter ? 'on' : 'off')); },
                 F: () => { togglePref('focus'); toast(settings.prefs.focus ? 'Showing only highlighted funds' : 'Showing all funds'); },
                 H: () => { togglePref('highlights'); toast('Highlights ' + (settings.prefs.highlights ? 'on' : 'off')); },
+                A: () => openAmc(!amcOpen),
                 T: () => { togglePref('hideThematic'); toast(SWITCH_TOAST.hideThematic(settings.prefs.hideThematic)); } };
   if (!map[letter]) return;
   ev.preventDefault(); ev.stopPropagation(); // never type ∏ / ‰ into the site's search box
@@ -1031,6 +1109,8 @@ document.addEventListener('click', ev => {
   const b = ev.target.closest && ev.target.closest('#mmr-scoreboard button[data-act], #mmr-scoreboard button[data-set]');
   if (!b) return;
   if (b.dataset.act === 'panel') setPanel(!panelOpen);
+  else if (b.dataset.act === 'amc') openAmc(!amcOpen);
+  else if (b.dataset.act === 'amc-all') { if (settings.prefs.amcs.length) setAmcs([]); }
   else if (b.dataset.act === 'more') { moreOpen = !moreOpen; renderScoreboard(); }
   else if (b.dataset.set) setPref(b.dataset.set, b.dataset.val === 'true');
 });

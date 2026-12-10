@@ -44,6 +44,10 @@ const check = (n, c, d = '') => { c ? passed++ : failed++; console.log((c ? '  â
   await page.waitForTimeout(900);
   const afterClear = await page.evaluate(() => window.MMRToolkit.stats().highlighted);
   check('clearing the search restores all highlights', afterClear === s.highlighted, `${afterClear} vs ${s.highlighted}`);
+  await page.click('#mmr-scoreboard [data-act=amc]'); await page.click('#mmr-amc [data-amc="HDFC"]'); await page.waitForTimeout(500);
+  const amc = await page.evaluate(() => ({ names: [...document.querySelectorAll('#stock_ret_data tbody tr')].filter(r => r.getClientRects().length).map(r => r.children[0].innerText.trim()), other: !!document.querySelector('#mmr-amc [data-amc="Other"]') }));
+  check('AMC filter: only HDFC funds on screen, no unmatched fund house', amc.names.length > 3 && amc.names.every(n => /^HDFC /.test(n)) && !amc.other, JSON.stringify(amc).slice(0, 200));
+  await page.evaluate(() => document.getElementById('mmr-scoreboard').scrollIntoView()); await page.screenshot({ path: path.join(OUT, 'live-amc.png') });
   await page.keyboard.press('Alt+Shift+KeyP');
   await page.evaluate(() => document.getElementById('mmr-scoreboard').scrollIntoView());
   await page.waitForTimeout(400);
