@@ -1,18 +1,19 @@
 <!doctype html>
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<title>MF Holdings · MMR monthly tools</title>
+<title>Fund page tool (MF Holdings) · MMR monthly tools</title>
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='14' fill='%23070b0a'/%3E%3Ctext x='32' y='43' font-family='Arial' font-weight='700' font-size='30' text-anchor='middle' fill='%23edf2ec'%3EM%3Ctspan fill='%23b5e000'%3ER%3C/tspan%3E%3C/text%3E%3C/svg%3E">
 <link rel="stylesheet" href="../assets/site.css">
 <style>.grp{font-size:15px;margin:20px 0 8px}.links{display:flex;flex-wrap:wrap;gap:8px}</style>
 </head><body>
 <div class="wrap">
 <header class="site"><a class="brand" href="../"><b>MM<span>R</span></b><span><small>Mutual Fund &amp; Market Review</small>Monthly tools</span></a>
-<nav><a href="../">Home</a><a href="../editor/">Editor</a><a href="../toolkit/">RupeeVest toolkit</a><a href="./" aria-current="page">MF Holdings</a></nav></header>
+<nav><a href="../">Home</a><a href="../editor/">Editor</a><a href="../toolkit/">Stock page</a><a href="../mf-holdings/" aria-current="page">Fund page</a><a href="../ranker/">Screener</a><a href="../anywhere/">No Tampermonkey</a></nav></header>
 
-<h1>MF Holdings: <em>one fund, every stock it owns.</em></h1>
-<p class="lead">Tap a fund to open its RupeeVest portfolio. The script shows month-on-month changes in hover popups, and which stocks helped or hurt the fund over the last 30 days.</p>
-<a class="btn lime" href="mmr-mf-holdings.user.js">Install the script</a>
-<span style="color:var(--muted);font-size:13px;margin-left:10px">Once, in Tampermonkey. Switch off any older copy first.</span>
+<h1>Fund page tool <small style="font-size:.5em;color:var(--muted)">(MF Holdings)</small>: <em>one fund, every stock it owns.</em></h1>
+<p class="lead">For RupeeVest's fund pages (“Portfolio Tracker”: one fund, all its stocks). It shows month-on-month changes in hover popups, and which stocks helped or hurt the fund over the last 30 days.</p>
+<h2>Pick how to run it</h2>
+<p>Tampermonkey: switch off any older copy of MF Holdings first.</p>
+<div class="kinds"><div><b>With Tampermonkey · your computer</b>Install once; it runs by itself on the page and updates itself.<a class="btn lime" href="mmr-mf-holdings.user.js">Install script</a><code>mmr-mf-holdings.user.js</code></div><div><b>Without Tampermonkey · phone or any browser</b>One MMR bookmark for every RupeeVest page. Open the page, then tap the bookmark.<a class="btn" href="../anywhere/">Set up the bookmark</a></div><div><b>Work computer that blocks both</b>Copy the RupeeVest page and paste it into the viewer.<a class="btn ghost" href="../viewer/">Open the paste-in viewer</a></div></div>
 <h2>Open a fund</h2>
 <p>The links open RupeeVest; the extra columns appear only with the script installed.</p>
 <h3 class="grp">Focused</h3><div class="links"><a class="btn" target="_blank" rel="noopener" href="https://www.rupeevest.com/Mutual-Fund-Portfolio-Tracker?group=focused1">Axis Focused</a><a class="btn" target="_blank" rel="noopener" href="https://www.rupeevest.com/Mutual-Fund-Portfolio-Tracker?group=focused2">Invesco Focused</a><a class="btn" target="_blank" rel="noopener" href="https://www.rupeevest.com/Mutual-Fund-Portfolio-Tracker?group=focused3">SBI Focused</a><a class="btn" target="_blank" rel="noopener" href="https://www.rupeevest.com/Mutual-Fund-Portfolio-Tracker?group=focused4">Bandhan Focused</a></div>
@@ -29,5 +30,5 @@
 <tr><td>Contribution (pp)</td><td>Latest disclosed % of AUM × 30-day price change. It assumes the fund has not traded since that disclosure, and leaves out dividends, cash and debt.</td></tr></table>
 <div class="note"><b>Check big moves.</b> NSE's 30-day figure may not adjust for splits or bonuses (not verified), so moves of 35% or more say to check.</div>
 <div class="note"><b>No Tampermonkey?</b> It also works by <a href="../anywhere/">bookmark or paste-in viewer</a>, with one extra step a day for NSE prices. If NSE cannot be reached, the original table stays and a message says so.</div>
-<footer><span><a href="../">← All MMR tools</a></span><span>Version 3.1 · <a href="mmr-mf-holdings.user.js">script source</a></span></footer>
+<footer><span><a href="../">← All MMR tools</a></span><span>Version 3.1 · <a href="mmr-mf-holdings.user.js">mmr-mf-holdings.user.js</a></span></footer>
 </div></body></html>

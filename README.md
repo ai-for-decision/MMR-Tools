@@ -4,14 +4,14 @@ Website: **https://ai-for-decision.github.io/MMR-Tools/** (GitHub Pages, served 
 
 | Path | What it is |
 |---|---|
-| `index.html` | Home page: the monthly routine and links to every tool. |
+| `index.html` | Home page: the monthly routine, RupeeVest tools by page (stock page, fund page, Screener) each with *With Tampermonkey* / *Without Tampermonkey*, video tools, and an **All files** table. |
 | `editor/index.html` | **Monthly editor**: the MMR cover, a **YouTube thumbnail** (1280 × 720), an **Instagram post** (1080 × 1350) and a **Download pack** tab (choose files, sizes and file names; get one ZIP). Built file: don't edit it by hand. |
 | `editor/classic.html` | The original v5 cover editor, unchanged. The monthly editor is built from it. |
-| `toolkit/mmr-rupeevest-toolkit.user.js` | Tampermonkey script for RupeeVest stock pages. It replaces Rule Highlighter v1.3 and MoM Hover v1.2 and updates itself from the website. |
+| `toolkit/mmr-rupeevest-toolkit.user.js` | **Stock page tool**: Tampermonkey script for RupeeVest stock pages. It replaces Rule Highlighter v1.3 and MoM Hover v1.2 and updates itself from the website. |
 | `toolkit/index.html` | Set-up guide: Tampermonkey, or the one-tap bookmark for phones and any browser. |
-| `ranker/` | Tampermonkey script for the RupeeVest Screener: your fund groups and default columns. |
+| `ranker/` | **Screener tool (Ranker)**: Tampermonkey script for the RupeeVest Screener: your fund groups and default columns. |
 | `anywhere/`, `mmr.js` | Using every tool without Tampermonkey: one bookmark that runs the right tool for the page. |
-| `mf-holdings/` | Tampermonkey script for RupeeVest fund pages (all holdings of one fund, NSE 30-day change, contribution), with quick links per fund. |
+| `mf-holdings/` | **Fund page tool (MF Holdings)**: Tampermonkey script for RupeeVest fund pages (all holdings of one fund, NSE 30-day change, contribution), with quick links per fund. |
 | `viewer/` | Paste-in viewer for places that block extensions and bookmarks: paste a copied RupeeVest page and the same toolkit runs on it. |
 | `src/editor/` | Source of the editor additions (`thumb.js`, `thumb.css`, `pack.js`) and `build.py`. |
 | `tests/` | Automated checks (see the end of this file). |
@@ -33,10 +33,10 @@ Viewers learn these once, and they mean the same thing in the RupeeVest highligh
 | BIG MOVE (either way) | violet `#B38CFF` | ◆ |
 | MMR brand accent | lime `#B5E000` | |
 
-## RupeeVest toolkit: install (Brave + Tampermonkey)
+## Stock page tool (RupeeVest toolkit): install (Brave + Tampermonkey)
 
 1. Open the Tampermonkey dashboard and switch **off** "RupeeVest MMR Stock Holdings Rule Highlighter" and "RupeeVest Stock Holdings MoM Hover". Don't delete them yet.
-2. Open https://ai-for-decision.github.io/MMR-Tools/toolkit/ and click **Install the script**. Tampermonkey shows an install screen. If nothing happens, check that *Allow User Scripts* is on for Tampermonkey in `brave://extensions`.
+2. Open https://ai-for-decision.github.io/MMR-Tools/toolkit/ and click **Install script** under *With Tampermonkey*. Tampermonkey shows an install screen. If nothing happens, check that *Allow User Scripts* is on for Tampermonkey in `brave://extensions`.
 3. Open any stock page, e.g. `rupeevest.com/Mutual-Fund-Holdings/132174`. Your old rules are copied over automatically the first time, with the months they had.
 
 **Rules now survive closing Brave.** They are kept in Tampermonkey's own storage, not the website's, so Brave's "clear site data on exit" and Shields don't wipe them. Use **Export rules** once in a while as a backup. To share rules across Brave profiles or computers, turn on Tampermonkey's sync, or use Export / Import.
@@ -81,3 +81,7 @@ node tests/editor.test.js       # 42 checks on the monthly editor (run the users
 node tests/live.test.js         # 5 checks on the live RupeeVest page (one page load)
 python3 src/editor/build.py     # rebuild editor/index.html after editing src/editor/
 ```
+
+## Site names
+
+The site names tools by the RupeeVest page they run on: **Stock page tool** (`toolkit/`), **Fund page tool (MF Holdings)** (`mf-holdings/`), **Screener tool (Ranker)** (`ranker/`). Every page shares one menu: Home · Editor · Stock page · Fund page · Screener · No Tampermonkey. Script file names never change, because Tampermonkey updates from those addresses.
