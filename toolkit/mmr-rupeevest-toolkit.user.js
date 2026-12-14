@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         MMR RupeeVest Toolkit (rule highlights + MoM hover)
 // @namespace    https://www.rupeevest.com/
-// @version      2.6.2
+// @version      2.6.3
 // @homepageURL  https://ai-for-decision.github.io/MMR-Tools/toolkit/
 // @updateURL    https://ai-for-decision.github.io/MMR-Tools/toolkit/mmr-rupeevest-toolkit.user.js
 // @downloadURL  https://ai-for-decision.github.io/MMR-Tools/toolkit/mmr-rupeevest-toolkit.user.js
@@ -22,7 +22,7 @@
 // Already running here (e.g. Tampermonkey is on and the bookmark was tapped too): open its panel, never run twice.
 if (document.getElementById('mmr-style')) { const t = document.getElementById('mmr-toggle'); if (t) t.click(); return; }
 
-const VERSION = '2.6.2';
+const VERSION = '2.6.3';
 const KEY = 'mmr_rv_toolkit_v2';
 const LEGACY_KEY = 'rv_mmr_stock_holdings_rules_v1';
 const MONTHS = ['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'];
@@ -459,6 +459,10 @@ html.mmr-presenter #mmr-popup{font-size:15.5px;min-width:290px;max-width:390px;p
 #mmr-popup .pin{color:#A7B3AE;font-size:.78em;text-align:right;margin-top:3px}
 #mmr-popup .mmr-pop-close{display:none}
 .mmr-table tbody td{cursor:pointer}
+.mmr-sortable{cursor:pointer;user-select:none}
+.mmr-sortable::after{content:' ⇅';opacity:.45;font-size:.85em}
+.mmr-sort-desc::after{content:' ▼';opacity:1}
+.mmr-sort-asc::after{content:' ▲';opacity:1}
 #mmr-scoreboard .mmr-more{display:none}
 @media(max-width:700px){
 .dataTables_wrapper:has(.mmr-phone){overflow-x:auto;-webkit-overflow-scrolling:touch}
@@ -521,6 +525,47 @@ html.mmr-presenter #mmr-scoreboard .mmr-exit-presenter{flex:1 0 100%;min-height:
 let fundModel = null, summaryModel = null, rowData = [], ruleStats = new Map(), statusCounts = null;
 let lastSignature = '', scanTimer = null, scanCount = 0, lastScanMs = 0;
 
+// RupeeVest's own sorting (DataTables) sometimes fails to start on stock pages (Dec 2026: a script error on load),
+// leaving the headers unclickable. Then the toolkit sorts the table itself. If the site's sorting is working
+// (the table has DataTables' "dataTable" class), this stays out of the way.
+const sortOrder = new WeakMap(); // row -> original position, for stable sorting and ties
+function enableFallbackSort(model) {
+  const table = model.table;
+  if (table.classList.contains('dataTable') || table.dataset.mmrSort) return;
+  table.dataset.mmrSort = '1';
+  const grid = headerGrid(table);
+  const leaf = grid[grid.length - 1] || [];
+  leaf.forEach((th, col) => {
+    if (!th || spanOf(th) !== 1) return;
+    th.classList.add('mmr-sortable');
+    th.addEventListener('click', () => {
+      if (table.classList.contains('dataTable')) { th.classList.remove('mmr-sortable', 'mmr-sort-asc', 'mmr-sort-desc'); return; }
+      const numeric = col >= 2; // Fund Name and Fund Manager are text; the rest are numbers
+      const dir = th.classList.contains('mmr-sort-desc') ? 'asc' : th.classList.contains('mmr-sort-asc') ? 'desc' : numeric ? 'desc' : 'asc';
+      table.querySelectorAll('thead th').forEach(h => h.classList.remove('mmr-sort-asc', 'mmr-sort-desc'));
+      th.classList.add('mmr-sort-' + dir);
+      sortRows(table, col, numeric, dir);
+    });
+  });
+}
+function sortRows(table, col, numeric, dir) {
+  const body = table.tBodies[0];
+  if (!body) return;
+  const rows = Array.from(body.rows);
+  rows.forEach((r, i) => { if (!sortOrder.has(r)) sortOrder.set(r, i); });
+  const key = r => { const c = r.cells[col]; if (!c) return null; const t = clean(ownText(c)); return numeric ? parseNumber(t) : (t && !/^[-–—]$/.test(t) ? t.toLowerCase() : null); };
+  const sign = dir === 'asc' ? 1 : -1;
+  const keyed = rows.map(r => ({ r, k: key(r), i: sortOrder.get(r) }));
+  keyed.sort((a, b) => {
+    if (a.k === null || b.k === null) return (a.k === null) - (b.k === null) || a.i - b.i; // blanks ("-") always last
+    const d = numeric ? a.k - b.k : a.k.localeCompare(b.k);
+    return d ? sign * d : a.i - b.i;
+  });
+  const frag = document.createDocumentFragment();
+  keyed.forEach(x => frag.appendChild(x.r));
+  body.appendChild(frag);
+}
+
 function stockInfo() {
   const fromTitle = clean((document.title.split('|')[1] || ''));
   const text = clean(document.body ? document.body.innerText.slice(0, 6000) : '');
@@ -555,6 +600,7 @@ function scan() {
   fundModel = fund; summaryModel = summary;
   if (!fund) { rowData = []; statusCounts = null; renderScoreboard(); updateToggle(); refreshPanelCounts(); return; }
   phoneLayout(fund);
+  enableFallbackSort(fund);
   clearMarks(fund.table);
   const sig = fund.groups.map(g => g.month).join(',') + '|' + document.title;
   if (sig !== lastSignature) { lastSignature = sig; stock = stockInfo(); if (panelOpen) renderPanel(); }
