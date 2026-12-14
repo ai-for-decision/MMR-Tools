@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         MMR RupeeVest Toolkit (rule highlights + MoM hover)
 // @namespace    https://www.rupeevest.com/
-// @version      2.6.3
+// @version      2.6.4
 // @homepageURL  https://ai-for-decision.github.io/MMR-Tools/toolkit/
 // @updateURL    https://ai-for-decision.github.io/MMR-Tools/toolkit/mmr-rupeevest-toolkit.user.js
 // @downloadURL  https://ai-for-decision.github.io/MMR-Tools/toolkit/mmr-rupeevest-toolkit.user.js
@@ -22,7 +22,7 @@
 // Already running here (e.g. Tampermonkey is on and the bookmark was tapped too): open its panel, never run twice.
 if (document.getElementById('mmr-style')) { const t = document.getElementById('mmr-toggle'); if (t) t.click(); return; }
 
-const VERSION = '2.6.3';
+const VERSION = '2.6.4';
 const KEY = 'mmr_rv_toolkit_v2';
 const LEGACY_KEY = 'rv_mmr_stock_holdings_rules_v1';
 const MONTHS = ['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'];
@@ -460,9 +460,9 @@ html.mmr-presenter #mmr-popup{font-size:15.5px;min-width:290px;max-width:390px;p
 #mmr-popup .mmr-pop-close{display:none}
 .mmr-table tbody td{cursor:pointer}
 .mmr-sortable{cursor:pointer;user-select:none}
-.mmr-sortable::after{content:' ⇅';opacity:.45;font-size:.85em}
-.mmr-sort-desc::after{content:' ▼';opacity:1}
-.mmr-sort-asc::after{content:' ▲';opacity:1}
+table th.mmr-sortable::after{content:' ⇅'!important;opacity:.7!important;font-size:1em!important;float:none!important;margin:0 0 0 2px!important;display:inline!important;position:static!important;visibility:visible!important;width:auto!important;height:auto!important;border:0!important;background:none!important;color:inherit!important}
+table th.mmr-sortable.mmr-sort-desc::after{content:' ▼'!important;opacity:1!important}
+table th.mmr-sortable.mmr-sort-asc::after{content:' ▲'!important;opacity:1!important}
 #mmr-scoreboard .mmr-more{display:none}
 @media(max-width:700px){
 .dataTables_wrapper:has(.mmr-phone){overflow-x:auto;-webkit-overflow-scrolling:touch}
